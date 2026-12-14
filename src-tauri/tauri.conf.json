@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "FinWise",
+  "version": "1.0.0",
+  "identifier": "com.finwise.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "FinWise — Controle Financeiro Pessoal",
+        "width": 1360,
+        "height": 880,
+        "minWidth": 1080,
+        "minHeight": 700,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "createUpdaterArtifacts": true,
+    "targets": "all",
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdFMDlEREZGNDU0MEVCN0UKUldSKzYwQkYvOTBKZnZEbHRwdlpqbjNibkwvZXFLVnU1VVVicTA0bW9DT2VMc0prWjc0TVlNbm4K",
+      "endpoints": [
+        "https://github.com/spikeleez/finwise/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

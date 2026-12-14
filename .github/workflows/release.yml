@@ -1,0 +1,180 @@
+name: FinWise Release & Hotfix
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      release_type:
+        description: "Tipo de lançamento (patch = hotfix rápido, minor = novidades, major = grande versão, custom = manual)"
+        required: true
+        default: "patch"
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+          - custom
+      custom_version:
+        description: "Versão manual (usada apenas se escolher 'custom', ex: 1.0.2)"
+        required: false
+        default: ""
+        type: string
+      release_notes:
+        description: "Notas da atualização (aparecem no popup de auto-update dentro do FinWise)"
+        required: false
+        default: ""
+        type: string
+      draft:
+        description: "Criar como rascunho (Draft) em vez de publicar imediatamente?"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: finwise-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare-release:
+    name: Preparar Versão & Tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      is_hotfix: ${{ steps.meta.outputs.is_hotfix }}
+      notes: ${{ steps.notes.outputs.body }}
+      draft: ${{ steps.meta.outputs.draft }}
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Calcular e sincronizar versão
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TYPE="${{ inputs.release_type }}"
+            if [ "$TYPE" = "custom" ]; then
+              TARGET="${{ inputs.custom_version }}"
+              if [ -z "$TARGET" ]; then
+                echo "Erro: informe custom_version ao escolher 'custom'."
+                exit 1
+              fi
+              node scripts/bump-version.mjs "$TARGET"
+            else
+              node scripts/bump-version.mjs "$TYPE"
+            fi
+
+            VERSION=$(node -p "require('./package.json').version")
+            TAG="v${VERSION}"
+
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml
+            git diff --cached --quiet || git commit -m "chore(release): ${TAG} [skip ci]"
+            git tag -a "${TAG}" -m "FinWise ${TAG}"
+            git push origin "HEAD:${{ github.ref_name }}"
+            git push origin "${TAG}"
+
+            DRAFT="${{ inputs.draft }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+            DRAFT="false"
+          fi
+
+          PATCH=$(echo "$VERSION" | cut -d. -f3)
+          IS_HOTFIX="false"
+          if [ "$PATCH" != "0" ]; then
+            IS_HOTFIX="true"
+          fi
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "is_hotfix=${IS_HOTFIX}" >> "$GITHUB_OUTPUT"
+          echo "draft=${DRAFT}" >> "$GITHUB_OUTPUT"
+
+      - name: Gerar notas da atualização
+        id: notes
+        shell: bash
+        env:
+          CUSTOM_NOTES: ${{ inputs.release_notes }}
+        run: |
+          {
+            echo "body<<EOF_NOTES"
+            if [ -n "$CUSTOM_NOTES" ]; then
+              echo "$CUSTOM_NOTES"
+            else
+              PREV_TAG=$(git describe --tags --abbrev=0 "${{ steps.meta.outputs.tag }}^" 2>/dev/null || echo "")
+              if [ -n "$PREV_TAG" ]; then
+                echo "Novidades e correções desde ${PREV_TAG}:"
+                echo ""
+                git log "${PREV_TAG}..${{ steps.meta.outputs.tag }}" --pretty=format:"- %s" --no-merges | grep -v "chore(release):" || echo "- Melhorias gerais e correções de estabilidade."
+              else
+                echo "- Lançamento oficial do FinWise v${{ steps.meta.outputs.version }}."
+              fi
+            fi
+            echo "EOF_NOTES"
+          } >> "$GITHUB_OUTPUT"
+
+  publish-windows:
+    name: Build, Assinar & Publicar (Windows)
+    needs: prepare-release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout da tag ${{ needs.prepare-release.outputs.tag }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare-release.outputs.tag }}
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Configurar Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache do Cargo
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Instalar dependências Frontend
+        run: npm ci
+
+      - name: Garantir versão sincronizada com a tag
+        shell: bash
+        run: node scripts/bump-version.mjs "${{ needs.prepare-release.outputs.version }}"
+
+      - name: Verificar TypeScript & Build Frontend
+        run: npm run build
+
+      - name: Compilar, assinar e publicar Release + latest.json
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ needs.prepare-release.outputs.tag }}
+          releaseName: >-
+            FinWise v${{ needs.prepare-release.outputs.version }}${{ needs.prepare-release.outputs.is_hotfix == 'true' && ' (Hotfix)' || '' }}
+          releaseBody: ${{ needs.prepare-release.outputs.notes }}
+          releaseDraft: ${{ needs.prepare-release.outputs.draft == 'true' }}
+          prerelease: false
+          includeUpdaterJson: true
+          args: --bundles msi,nsis

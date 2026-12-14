@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-ssr
+*.local
+src-tauri/target
+src-tauri/WixTools
+.DS_Store
+*.key
+*.key.pub

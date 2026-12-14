@@ -1,0 +1,235 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   FinWise Design System Tokens — Inter Typography + 3 Themes
+   Modes: Light | Dark (default) | Blackout OLED (#000000)
+   ========================================================================== */
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --fw-bg-canvas: #0D1017;
+  --fw-bg-sidebar: #11151F;
+  --fw-bg-surface: #161B26;
+  --fw-bg-elevated: #1D2433;
+  --fw-bg-subtle: #1E2534;
+
+  --fw-border-default: #262F42;
+  --fw-border-subtle: #1E2534;
+  --fw-border-strong: #475569;
+
+  --fw-text-primary: #F1F5F9;
+  --fw-text-secondary: #94A3B8;
+  --fw-text-muted: #64748B;
+  --fw-text-on-accent: #FFFFFF;
+
+  --fw-accent-primary: #10B981;
+  --fw-accent-primary-hover: #34D399;
+  --fw-accent-primary-soft: #062C20;
+  --fw-accent-ring: rgba(16, 185, 129, 0.25);
+
+  --fw-status-income: #34D399;
+  --fw-status-income-bg: #062C20;
+  --fw-status-expense: #FB7185;
+  --fw-status-expense-bg: #331019;
+  --fw-status-warning: #FBBF24;
+  --fw-status-warning-bg: #2E2009;
+  --fw-status-info: #818CF8;
+  --fw-status-info-bg: #191B3A;
+
+  --fw-shadow-card: 0 2px 10px rgba(0, 0, 0, 0.24);
+  --fw-shadow-modal: 0 24px 56px rgba(0, 0, 0, 0.58);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --fw-bg-canvas: #F8FAFC;
+  --fw-bg-sidebar: #FFFFFF;
+  --fw-bg-surface: #FFFFFF;
+  --fw-bg-elevated: #F1F5F9;
+  --fw-bg-subtle: #F1F5F9;
+
+  --fw-border-default: #E2E8F0;
+  --fw-border-subtle: #EEF2F6;
+  --fw-border-strong: #CBD5E1;
+
+  --fw-text-primary: #0F172A;
+  --fw-text-secondary: #475569;
+  --fw-text-muted: #94A3B8;
+  --fw-text-on-accent: #FFFFFF;
+
+  --fw-accent-primary: #059669;
+  --fw-accent-primary-hover: #047857;
+  --fw-accent-primary-soft: #ECFDF5;
+  --fw-accent-ring: rgba(5, 150, 105, 0.2);
+
+  --fw-status-income: #059669;
+  --fw-status-income-bg: #ECFDF5;
+  --fw-status-expense: #E11D48;
+  --fw-status-expense-bg: #FFF1F2;
+  --fw-status-warning: #D97706;
+  --fw-status-warning-bg: #FFFBEB;
+  --fw-status-info: #4F46E5;
+  --fw-status-info-bg: #EEF2FF;
+
+  --fw-shadow-card: 0 1px 4px rgba(15, 23, 42, 0.05);
+  --fw-shadow-modal: 0 20px 48px rgba(15, 23, 42, 0.16);
+}
+
+:root[data-theme="blackout"] {
+  color-scheme: dark;
+  --fw-bg-canvas: #000000;
+  --fw-bg-sidebar: #070709;
+  --fw-bg-surface: #0C0C0F;
+  --fw-bg-elevated: #141419;
+  --fw-bg-subtle: #17171E;
+
+  --fw-border-default: #22222B;
+  --fw-border-subtle: #17171E;
+  --fw-border-strong: #334155;
+
+  --fw-text-primary: #FFFFFF;
+  --fw-text-secondary: #8A8A9A;
+  --fw-text-muted: #5A5A6B;
+  --fw-text-on-accent: #000000;
+
+  --fw-accent-primary: #34D399;
+  --fw-accent-primary-hover: #10B981;
+  --fw-accent-primary-soft: #041F17;
+  --fw-accent-ring: rgba(52, 211, 153, 0.28);
+
+  --fw-status-income: #34D399;
+  --fw-status-income-bg: #041F17;
+  --fw-status-expense: #FB7185;
+  --fw-status-expense-bg: #240910;
+  --fw-status-warning: #FBBF24;
+  --fw-status-warning-bg: #211605;
+  --fw-status-info: #818CF8;
+  --fw-status-info-bg: #111229;
+
+  --fw-shadow-card: none;
+  --fw-shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.92);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--fw-bg-canvas);
+  color: var(--fw-text-primary);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-feature-settings: "cv02" 1, "cv03" 1, "cv04" 1, "cv11" 1;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.font-mono-num {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "cv02" 1, "cv03" 1, "cv04" 1, "cv11" 1;
+  letter-spacing: -0.015em;
+}
+
+/* Fix Windows WebView2 native select/option colors in Dark & Blackout themes */
+select,
+select option,
+select optgroup {
+  background-color: var(--fw-bg-surface);
+  color: var(--fw-text-primary);
+}
+
+/* Custom slim scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--fw-border-default);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--fw-border-strong);
+}
+
+/* Reusable semantic classes */
+.fw-card {
+  background-color: var(--fw-bg-surface);
+  border: 1px solid var(--fw-border-default);
+  border-radius: 12px;
+  box-shadow: var(--fw-shadow-card);
+  transition: background-color 180ms ease, border-color 160ms ease, box-shadow 180ms ease;
+}
+
+.fw-input {
+  background-color: var(--fw-bg-canvas);
+  border: 1px solid var(--fw-border-default);
+  color: var(--fw-text-primary);
+  border-radius: 8px;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+.fw-input:focus {
+  outline: none;
+  border-color: var(--fw-accent-primary);
+  box-shadow: 0 0 0 3px var(--fw-accent-ring);
+}
+.fw-input::placeholder {
+  color: var(--fw-text-muted);
+}
+
+.fw-btn-primary {
+  background-color: var(--fw-accent-primary);
+  color: var(--fw-text-on-accent);
+  border-radius: 8px;
+  font-weight: 600;
+  transition: background-color 150ms ease, transform 120ms ease, box-shadow 150ms ease;
+}
+.fw-btn-primary:hover {
+  background-color: var(--fw-accent-primary-hover);
+}
+.fw-btn-primary:active {
+  transform: scale(0.975);
+}
+
+.fw-btn-secondary {
+  background-color: var(--fw-bg-elevated);
+  border: 1px solid var(--fw-border-default);
+  color: var(--fw-text-primary);
+  border-radius: 8px;
+  font-weight: 500;
+  transition: border-color 150ms ease, background-color 150ms ease, transform 120ms ease;
+}
+.fw-btn-secondary:hover {
+  border-color: var(--fw-border-strong);
+}
+.fw-btn-secondary:active {
+  transform: scale(0.98);
+}
+
+/* Dedicated A4 Print Styling */
+@media print {
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}
+
