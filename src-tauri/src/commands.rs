@@ -6,12 +6,13 @@ use crate::db::{
 use crate::models::{
     Account, AppBootstrap, BudgetsAndGoalsView, CardInvoiceView, Category, CategorySpend,
     CreditCard, DashboardSummary, FutureInvoiceProjection, Goal, IncomeSource, MonthFlowPoint,
-    NetWorthPoint, ProfileRecord, ProfileSummary, RecurringItem, ReportsSummary, StorageInfo,
-    TransactionFilter, TransactionInput, TransactionView, UpcomingItem,
+    NetWorthPoint, PaymentPreferences, ProfileRecord, ProfileSummary, RecurringItem, ReportsSummary,
+    StorageInfo, TransactionFilter, TransactionInput, TransactionView, UpcomingItem,
 };
 use chrono::{Datelike, Local, NaiveDate};
 use rusqlite::{params, Connection};
 use serde_json::json;
+use std::collections::HashMap;
 use std::fs;
 use tauri::State;
 use uuid::Uuid;
@@ -60,6 +61,59 @@ pub fn set_theme(state: State<AppState>, theme: String) -> Result<String, String
     reg.theme = normalized.clone();
     save_registry(&state.data_dir, &reg)?;
     Ok(normalized)
+}
+
+#[tauri::command]
+pub fn get_payment_preferences(state: State<AppState>) -> Result<PaymentPreferences, String> {
+    let conn = state.conn.lock().map_err(|_| "Lock error".to_string())?;
+    let get_val = |k: &str| -> Option<String> {
+        conn.query_row(
+            "SELECT value FROM profile_settings WHERE key = ?1",
+            params![k],
+            |r| r.get::<_, String>(0),
+        )
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+    };
+    Ok(PaymentPreferences {
+        default_payment_method: get_val("default_payment_method"),
+        default_account_id: get_val("default_account_id"),
+        default_card_id: get_val("default_card_id"),
+    })
+}
+
+#[tauri::command]
+pub fn set_payment_preferences(
+    state: State<AppState>,
+    default_payment_method: Option<String>,
+    default_account_id: Option<String>,
+    default_card_id: Option<String>,
+) -> Result<PaymentPreferences, String> {
+    let conn = state.conn.lock().map_err(|_| "Lock error".to_string())?;
+    let save_key = |k: &str, v: &Option<String>| -> Result<(), String> {
+        match v.as_deref().map(str::trim) {
+            Some(val) if !val.is_empty() => {
+                conn.execute(
+                    "INSERT OR REPLACE INTO profile_settings (key, value) VALUES (?1, ?2)",
+                    params![k, val],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            _ => {
+                let _ = conn.execute("DELETE FROM profile_settings WHERE key = ?1", params![k]);
+            }
+        }
+        Ok(())
+    };
+    save_key("default_payment_method", &default_payment_method)?;
+    save_key("default_account_id", &default_account_id)?;
+    save_key("default_card_id", &default_card_id)?;
+
+    Ok(PaymentPreferences {
+        default_payment_method,
+        default_account_id,
+        default_card_id,
+    })
 }
 
 #[tauri::command]
@@ -566,7 +620,13 @@ fn query_transactions(
                 CASE WHEN crd.last4 IS NOT NULL AND crd.last4 != '' THEN crd.nickname || ' •• ' || crd.last4 ELSE crd.nickname END
             ELSE NULL END,
             t.status, t.installment_group_id, t.installment_number, t.installment_total,
-            t.is_recurring, t.notes, t.service_icon
+            CASE WHEN t.installment_group_id IS NOT NULL THEN
+                (SELECT COALESCE(SUM(g.amount_cents), 0) FROM transactions g WHERE g.installment_group_id = t.installment_group_id)
+            ELSE NULL END,
+            CASE WHEN t.installment_group_id IS NOT NULL THEN
+                (SELECT COUNT(*) FROM transactions g WHERE g.installment_group_id = t.installment_group_id AND g.status = 'paid')
+            ELSE NULL END,
+            t.is_recurring, t.notes, t.service_icon, t.payment_method, t.created_at
          FROM transactions t
          LEFT JOIN categories c ON t.category_id = c.id
          LEFT JOIN accounts a ON t.account_id = a.id
@@ -612,9 +672,13 @@ fn query_transactions(
                 installment_group_id: r.get(15)?,
                 installment_number: r.get(16)?,
                 installment_total: r.get(17)?,
-                is_recurring: r.get::<_, i64>(18)? != 0,
-                notes: r.get(19)?,
-                service_icon: r.get(20)?,
+                installment_group_total_cents: r.get(18)?,
+                installment_group_paid_count: r.get(19)?,
+                is_recurring: r.get::<_, i64>(20)? != 0,
+                notes: r.get(21)?,
+                service_icon: r.get(22)?,
+                payment_method: r.get(23)?,
+                created_at: r.get(24)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -663,6 +727,23 @@ pub fn list_transactions(
             conds.push(format!("t.card_id = '{safe}'"));
         }
     }
+    if let Some(ref pm) = filter.payment_method {
+        if !pm.is_empty() {
+            let safe = pm.replace('\'', "''");
+            conds.push(format!("t.payment_method = '{safe}'"));
+        }
+    }
+    if let Some(ref svc) = filter.service_icon {
+        if !svc.is_empty() {
+            let safe = svc.replace('\'', "''");
+            conds.push(format!("t.service_icon = '{safe}'"));
+        }
+    }
+    if let Some(ref st) = filter.status {
+        if matches!(st.as_str(), "paid" | "pending") {
+            conds.push(format!("t.status = '{st}'"));
+        }
+    }
 
     let where_clause = if conds.is_empty() {
         String::new()
@@ -684,6 +765,11 @@ pub fn list_transactions(
                         .to_lowercase()
                         .contains(&q_low)
                     || t.service_icon
+                        .as_deref()
+                        .unwrap_or("")
+                        .to_lowercase()
+                        .contains(&q_low)
+                    || t.payment_method
                         .as_deref()
                         .unwrap_or("")
                         .to_lowercase()
@@ -740,8 +826,8 @@ pub fn create_transaction(
             "INSERT INTO transactions (
                 id, tx_type, amount_cents, description, date, category_id, account_id,
                 target_account_id, card_id, status, installment_group_id, installment_number,
-                installment_total, is_recurring, notes, service_icon, created_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+                installment_total, is_recurring, notes, service_icon, payment_method, created_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
             params![
                 &id,
                 &input.tx_type,
@@ -759,6 +845,7 @@ pub fn create_transaction(
                 if input.is_recurring { 1 } else { 0 },
                 &input.notes,
                 &input.service_icon,
+                &input.payment_method,
                 &now
             ],
         )
@@ -783,17 +870,137 @@ pub fn update_transaction(
     if desc.is_empty() {
         return Err("Informe uma descrição para o lançamento.".to_string());
     }
-    NaiveDate::parse_from_str(&input.date, "%Y-%m-%d")
+    let input_date = NaiveDate::parse_from_str(&input.date, "%Y-%m-%d")
         .map_err(|_| "Data inválida (use AAAA-MM-DD).".to_string())?;
 
     let conn = state.conn.lock().map_err(|_| "Lock error".to_string())?;
+
+    // Inspect existing transaction to support full installment editing
+    let existing: (Option<String>, Option<i32>, Option<i32>, String) = conn
+        .query_row(
+            "SELECT installment_group_id, installment_number, installment_total, created_at
+             FROM transactions WHERE id = ?1",
+            params![&id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .map_err(|_| "Lançamento não encontrado.".to_string())?;
+
+    let (old_group_id, old_inst_num, old_inst_total, old_created_at) = existing;
+    let current_total = old_inst_total.unwrap_or(1).max(1);
+    let desired_total = input.installments.unwrap_or(current_total).clamp(1, 48);
+    let wants_group_rebuild =
+        desired_total != current_total || (input.update_all_installments.unwrap_or(false) && old_group_id.is_some());
+
+    if wants_group_rebuild {
+        // Collect existing statuses and base date (1st installment date if editing an existing group)
+        let mut old_statuses: HashMap<i32, String> = HashMap::new();
+        let mut base_date = input_date;
+
+        if let Some(ref gid) = old_group_id {
+            let mut st_stmt = conn
+                .prepare("SELECT installment_number, status, date FROM transactions WHERE installment_group_id = ?1 ORDER BY installment_number ASC")
+                .map_err(|e| e.to_string())?;
+            let rows = st_stmt
+                .query_map(params![gid], |r| {
+                    Ok((
+                        r.get::<_, Option<i32>>(0)?.unwrap_or(1),
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            let mut first_date_found: Option<NaiveDate> = None;
+            for row in rows.flatten() {
+                old_statuses.insert(row.0, row.1);
+                if first_date_found.is_none() {
+                    if let Ok(d) = NaiveDate::parse_from_str(&row.2, "%Y-%m-%d") {
+                        first_date_found = Some(d);
+                    }
+                }
+            }
+            // If user is editing installment 1, allow shifting start date; otherwise anchor on 1st installment
+            if old_inst_num.unwrap_or(1) > 1 {
+                if let Some(fd) = first_date_found {
+                    base_date = fd;
+                }
+            }
+            conn.execute("DELETE FROM transactions WHERE installment_group_id = ?1", params![gid])
+                .map_err(|e| format!("Erro atualizando parcelas: {e}"))?;
+        } else {
+            conn.execute("DELETE FROM transactions WHERE id = ?1", params![&id])
+                .map_err(|e| format!("Erro atualizando lançamento: {e}"))?;
+        }
+
+        let new_group_id = if desired_total > 1 {
+            Some(old_group_id.unwrap_or_else(|| Uuid::new_v4().to_string()))
+        } else {
+            None
+        };
+
+        let per_inst = input.amount_cents / (desired_total as i64);
+        let remainder = input.amount_cents % (desired_total as i64);
+
+        for i in 0..desired_total {
+            let inst_num = i + 1;
+            let (y, m) = shift_year_month(base_date.year(), base_date.month(), i);
+            let d = base_date.day().min(days_in_month(y, m));
+            let dt_str = format!("{y:04}-{m:02}-{d:02}");
+            let row_id = if i == 0 && desired_total == 1 {
+                id.clone()
+            } else {
+                Uuid::new_v4().to_string()
+            };
+            let amt = if i == 0 { per_inst + remainder } else { per_inst };
+            let status = if Some(inst_num) == old_inst_num || desired_total == 1 {
+                input.status.clone()
+            } else if let Some(prev) = old_statuses.get(&inst_num) {
+                prev.clone()
+            } else if i == 0 {
+                input.status.clone()
+            } else {
+                "pending".to_string()
+            };
+
+            conn.execute(
+                "INSERT INTO transactions (
+                    id, tx_type, amount_cents, description, date, category_id, account_id,
+                    target_account_id, card_id, status, installment_group_id, installment_number,
+                    installment_total, is_recurring, notes, service_icon, payment_method, created_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+                params![
+                    &row_id,
+                    &input.tx_type,
+                    amt,
+                    desc,
+                    dt_str,
+                    &input.category_id,
+                    &input.account_id,
+                    &input.target_account_id,
+                    &input.card_id,
+                    status,
+                    &new_group_id,
+                    if desired_total > 1 { Some(inst_num) } else { None },
+                    if desired_total > 1 { Some(desired_total) } else { None },
+                    if input.is_recurring { 1 } else { 0 },
+                    &input.notes,
+                    &input.service_icon,
+                    &input.payment_method,
+                    &old_created_at
+                ],
+            )
+            .map_err(|e| format!("Erro recriando parcelas: {e}"))?;
+        }
+        return Ok(());
+    }
+
     let updated = conn
         .execute(
             "UPDATE transactions
              SET tx_type = ?1, amount_cents = ?2, description = ?3, date = ?4,
                  category_id = ?5, account_id = ?6, target_account_id = ?7,
-                 card_id = ?8, status = ?9, is_recurring = ?10, notes = ?11, service_icon = ?12
-             WHERE id = ?13",
+                 card_id = ?8, status = ?9, is_recurring = ?10, notes = ?11,
+                 service_icon = ?12, payment_method = ?13
+             WHERE id = ?14",
             params![
                 &input.tx_type,
                 input.amount_cents,
@@ -807,6 +1014,7 @@ pub fn update_transaction(
                 if input.is_recurring { 1 } else { 0 },
                 &input.notes,
                 &input.service_icon,
+                &input.payment_method,
                 &id
             ],
         )
@@ -1795,18 +2003,19 @@ pub fn import_profile_json(state: State<AppState>, json_str: String) -> Result<u
             let is_rec = if t.get("is_recurring").and_then(|v| v.as_bool()).unwrap_or(false) { 1 } else { 0 };
             let notes = t.get("notes").and_then(|v| v.as_str());
             let service_icon = t.get("service_icon").and_then(|v| v.as_str());
+            let payment_method = t.get("payment_method").and_then(|v| v.as_str());
             if !id.is_empty() && amount_cents > 0 {
                 if conn
                     .execute(
                         "INSERT OR REPLACE INTO transactions (
                             id, tx_type, amount_cents, description, date, category_id, account_id,
                             target_account_id, card_id, status, installment_group_id, installment_number,
-                            installment_total, is_recurring, notes, service_icon, created_at
-                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+                            installment_total, is_recurring, notes, service_icon, payment_method, created_at
+                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
                         params![
                             id, tx_type, amount_cents, desc, date, category_id, account_id,
                             target_account_id, card_id, status, inst_group, inst_num, inst_tot,
-                            is_rec, notes, service_icon, &now
+                            is_rec, notes, service_icon, payment_method, &now
                         ],
                     )
                     .is_ok()

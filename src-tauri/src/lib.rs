@@ -29,6 +29,8 @@ pub fn run() {
             commands::complete_onboarding,
             commands::get_theme,
             commands::set_theme,
+            commands::get_payment_preferences,
+            commands::set_payment_preferences,
             commands::get_storage_info,
             commands::list_profiles,
             commands::create_profile,

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Plus, Lock, Check, Trash2, CreditCard as CardIcon } from "lucide-react";
-import type { Account, CardInvoiceView } from "../types";
+import type { Account, CardInvoiceView, TransactionView } from "../types";
 import { BrandBadge } from "../components/BrandIcon";
+import { PaymentMethodBadge } from "../components/PaymentMethodBadge";
 import { formatBRL, formatDateShort, MONTHS_PT, parseBRLToCents } from "../lib/format";
 
 interface CardsViewProps {
@@ -21,6 +22,7 @@ interface CardsViewProps {
   onDeleteCard: (id: string) => Promise<void>;
   onPayInvoice: (cardId: string, accountId: string | null) => Promise<void>;
   onOpenNewTxForCard: (cardId: string) => void;
+  onEditTx?: (tx: TransactionView) => void;
 }
 
 const CARD_THEMES = [
@@ -40,6 +42,7 @@ export function CardsView({
   onDeleteCard,
   onPayInvoice,
   onOpenNewTxForCard,
+  onEditTx,
 }: CardsViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
@@ -592,65 +595,85 @@ export function CardsView({
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2">
-                    {activeCard.items.map((it) => (
-                      <div
-                        key={it.id}
-                        className="flex items-center justify-between gap-3 rounded-lg px-4 py-2.5"
-                        style={{ backgroundColor: "var(--fw-bg-elevated)" }}
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <BrandBadge
-                            serviceIcon={it.service_icon}
-                            description={it.description}
-                            fallbackColor={it.category_color}
-                            size={30}
-                          />
-                          <div className="min-w-0">
-                            <div className="truncate text-[13px] font-semibold">
-                              {it.description}
+                    {activeCard.items.map((it) => {
+                      const isInst = Boolean(it.installment_total && it.installment_total > 1);
+                      const realTotal =
+                        it.installment_group_total_cents ??
+                        (isInst && it.installment_total
+                          ? it.amount_cents * it.installment_total
+                          : null);
+                      return (
+                        <div
+                          key={it.id}
+                          onClick={() => onEditTx?.(it)}
+                          className="flex items-center justify-between gap-3 rounded-lg px-4 py-2.5 transition-colors hover:brightness-105 cursor-pointer"
+                          style={{ backgroundColor: "var(--fw-bg-elevated)" }}
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <BrandBadge
+                              serviceIcon={it.service_icon}
+                              description={it.description}
+                              fallbackColor={it.category_color}
+                              size={30}
+                            />
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold">
+                                <span className="truncate">{it.description}</span>
+                                <PaymentMethodBadge method={it.payment_method} compact />
+                              </div>
+                              <div
+                                className="font-mono-num truncate text-[10px]"
+                                style={{ color: "var(--fw-text-muted)" }}
+                              >
+                                {formatDateShort(it.date)}
+                                {it.notes ? ` · ${it.notes}` : ""}
+                              </div>
                             </div>
-                            <div
-                              className="font-mono-num truncate text-[10px]"
-                              style={{ color: "var(--fw-text-muted)" }}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2.5">
+                            <span
+                              className="rounded-full px-2.5 py-0.5 text-[10px] font-medium"
+                              style={{
+                                backgroundColor: "var(--fw-bg-surface)",
+                                color: "var(--fw-text-secondary)",
+                              }}
                             >
-                              {formatDateShort(it.date)}
-                              {it.notes ? ` · ${it.notes}` : ""}
+                              {it.category_name}
+                            </span>
+                            <span
+                              className="font-mono-num rounded-full px-2.5 py-0.5 text-[10px] font-medium"
+                              style={{
+                                backgroundColor: isInst
+                                  ? "var(--fw-status-info-bg)"
+                                  : "var(--fw-bg-surface)",
+                                color: isInst
+                                  ? "var(--fw-status-info)"
+                                  : "var(--fw-text-muted)",
+                              }}
+                            >
+                              {isInst
+                                ? `Parcela ${it.installment_number}/${it.installment_total}`
+                                : it.is_recurring
+                                ? "Recorrente"
+                                : "À vista"}
+                            </span>
+                            <div className="min-w-[100px] text-right">
+                              <div className="font-mono-num text-[13px] font-bold">
+                                {formatBRL(it.amount_cents)}
+                              </div>
+                              {isInst && realTotal !== null && (
+                                <div
+                                  className="font-mono-num text-[9.5px]"
+                                  style={{ color: "var(--fw-text-muted)" }}
+                                >
+                                  Total real: {formatBRL(realTotal)}
+                                </div>
+                              )}
                             </div>
                           </div>
                         </div>
-                        <div className="flex shrink-0 items-center gap-2.5">
-                          <span
-                            className="rounded-full px-2.5 py-0.5 text-[10px] font-medium"
-                            style={{
-                              backgroundColor: "var(--fw-bg-surface)",
-                              color: "var(--fw-text-secondary)",
-                            }}
-                          >
-                            {it.category_name}
-                          </span>
-                          <span
-                            className="font-mono-num rounded-full px-2.5 py-0.5 text-[10px] font-medium"
-                            style={{
-                              backgroundColor: it.installment_total
-                                ? "var(--fw-status-info-bg)"
-                                : "var(--fw-bg-surface)",
-                              color: it.installment_total
-                                ? "var(--fw-status-info)"
-                                : "var(--fw-text-muted)",
-                            }}
-                          >
-                            {it.installment_total
-                              ? `Parcela ${it.installment_number}/${it.installment_total}`
-                              : it.is_recurring
-                              ? "Recorrente"
-                              : "À vista"}
-                          </span>
-                          <span className="font-mono-num min-w-[92px] text-right text-[13px] font-bold">
-                            {formatBRL(it.amount_cents)}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

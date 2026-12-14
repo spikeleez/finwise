@@ -262,6 +262,7 @@ pub fn open_and_init_profile_db(
             is_recurring INTEGER NOT NULL DEFAULT 0,
             notes TEXT,
             service_icon TEXT,
+            payment_method TEXT,
             created_at TEXT NOT NULL,
             FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL,
             FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE SET NULL,
@@ -282,12 +283,18 @@ pub fn open_and_init_profile_db(
             color TEXT NOT NULL DEFAULT '#10B981',
             created_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS profile_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
         ",
     )
     .map_err(|e| format!("Erro criando tabelas: {e}"))?;
 
-    // Safe migration for existing DBs: add service_icon column if missing
+    // Safe migrations for existing DBs
     let _ = conn.execute("ALTER TABLE transactions ADD COLUMN service_icon TEXT", []);
+    let _ = conn.execute("ALTER TABLE transactions ADD COLUMN payment_method TEXT", []);
 
     seed_default_structure(&conn, initial_balance_cents)?;
     Ok(conn)
@@ -429,26 +436,26 @@ pub fn seed_realistic_demo_data(conn: &Connection) -> Result<(), String> {
         let leisure = 54_000 + ((offset % 3) as i64 * 12_000);
         let transport = 42_000 + ((offset % 2) as i64 * 6_650);
 
-        let entries: Vec<(&str, i64, &str, u32, &str, Option<&str>, Option<&str>, &str, bool, Option<&str>, Option<&str>)> = vec![
-            ("income", salary, "Salário Mensal", 5, "cat-salario", Some("acc-principal"), None, "paid", true, Some("Pagamento mensal CLT"), None),
-            ("income", freelance, "Freelance — Projeto Web", 12, "cat-freelance", Some("acc-principal"), None, "paid", false, Some("Entrega sprint de design"), None),
-            ("expense", 165_000, "Aluguel + Condomínio", 10, "cat-moradia", Some("acc-principal"), None, "paid", true, Some("Apartamento"), None),
-            ("expense", 11_990, "Internet Fibra 500MB", 20, "cat-assinaturas", Some("acc-principal"), None, if is_current { "pending" } else { "paid" }, true, None, None),
-            ("expense", market, "Supermercado & Feira", 14, "cat-alimentacao", None, Some("card-nubank"), "paid", false, Some("Compras da semana"), None),
-            ("expense", transport, "Uber — Corridas do mês", 13, "cat-transporte", None, Some("card-nubank"), "paid", false, None, Some("uber")),
-            ("expense", 11_000, "Claude Pro — Assinatura IA", 6, "cat-assinaturas", None, Some("card-inter"), "paid", true, Some("Plano mensal de produtividade"), Some("claude")),
-            ("expense", 5_590, "Netflix Padrão", 7, "cat-assinaturas", None, Some("card-inter"), "paid", true, None, Some("netflix")),
-            ("expense", 2_490, "Discord Nitro", 8, "cat-assinaturas", None, Some("card-inter"), "paid", true, None, Some("discord")),
-            ("expense", 1_990, "Amazon Prime", 9, "cat-assinaturas", None, Some("card-nubank"), "paid", true, Some("Frete grátis + Prime Video"), Some("amazon")),
-            ("expense", leisure, "iFood & Restaurantes", 11, "cat-lazer", None, Some("card-inter"), if is_current { "pending" } else { "paid" }, false, Some("Jantar de sexta"), Some("ifood")),
+        let entries: Vec<(&str, i64, &str, u32, &str, Option<&str>, Option<&str>, &str, bool, Option<&str>, Option<&str>, Option<&str>)> = vec![
+            ("income", salary, "Salário Mensal", 5, "cat-salario", Some("acc-principal"), None, "paid", true, Some("Pagamento mensal CLT"), None, Some("transfer")),
+            ("income", freelance, "Freelance — Projeto Web", 12, "cat-freelance", Some("acc-principal"), None, "paid", false, Some("Entrega sprint de design"), None, Some("pix")),
+            ("expense", 165_000, "Aluguel + Condomínio", 10, "cat-moradia", Some("acc-principal"), None, "paid", true, Some("Apartamento"), None, Some("pix")),
+            ("expense", 11_990, "Internet Fibra 500MB", 20, "cat-assinaturas", Some("acc-principal"), None, if is_current { "pending" } else { "paid" }, true, None, None, Some("boleto")),
+            ("expense", market, "Supermercado & Feira", 14, "cat-alimentacao", None, Some("card-nubank"), "paid", false, Some("Compras da semana"), None, Some("credit")),
+            ("expense", transport, "Uber — Corridas do mês", 13, "cat-transporte", None, Some("card-nubank"), "paid", false, None, Some("uber"), Some("credit")),
+            ("expense", 11_000, "Claude Pro — Assinatura IA", 6, "cat-assinaturas", None, Some("card-inter"), "paid", true, Some("Plano mensal de produtividade"), Some("claude"), Some("credit")),
+            ("expense", 5_590, "Netflix Padrão", 7, "cat-assinaturas", None, Some("card-inter"), "paid", true, None, Some("netflix"), Some("credit")),
+            ("expense", 2_490, "Discord Nitro", 8, "cat-assinaturas", None, Some("card-inter"), "paid", true, None, Some("discord"), Some("credit")),
+            ("expense", 1_990, "Amazon Prime", 9, "cat-assinaturas", None, Some("card-nubank"), "paid", true, Some("Frete grátis + Prime Video"), Some("amazon"), Some("credit")),
+            ("expense", leisure, "iFood & Restaurantes", 11, "cat-lazer", None, Some("card-inter"), if is_current { "pending" } else { "paid" }, false, Some("Jantar de sexta"), Some("ifood"), Some("pix")),
         ];
 
-        for (tx_type, amt, desc, day, cat_id, acc_id, card_id, status, rec, notes, svc) in entries {
+        for (tx_type, amt, desc, day, cat_id, acc_id, card_id, status, rec, notes, svc, pay_m) in entries {
             let safe_day = day.min(days_in_month(y, m));
             let date_str = format!("{y:04}-{m:02}-{safe_day:02}");
             conn.execute(
-                "INSERT INTO transactions (id, tx_type, amount_cents, description, date, category_id, account_id, card_id, status, is_recurring, notes, service_icon, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                "INSERT INTO transactions (id, tx_type, amount_cents, description, date, category_id, account_id, card_id, status, is_recurring, notes, service_icon, payment_method, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                 params![
                     Uuid::new_v4().to_string(),
                     tx_type,
@@ -462,6 +469,7 @@ pub fn seed_realistic_demo_data(conn: &Connection) -> Result<(), String> {
                     if rec { 1 } else { 0 },
                     notes,
                     svc,
+                    pay_m,
                     now_str
                 ],
             )
@@ -476,8 +484,8 @@ pub fn seed_realistic_demo_data(conn: &Connection) -> Result<(), String> {
         let date_str = format!("{y:04}-{m:02}-08");
         let status = if i == 1 { "paid" } else { "pending" };
         conn.execute(
-            "INSERT INTO transactions (id, tx_type, amount_cents, description, date, category_id, card_id, status, installment_group_id, installment_number, installment_total, is_recurring, notes, service_icon, created_at)
-             VALUES (?1, 'expense', 41650, 'Mercado Livre — Monitor 27\" 4K', ?2, 'cat-compras', 'card-nubank', ?3, ?4, ?5, 6, 0, 'Compra parcelada sem juros', 'mercadolivre', ?6)",
+            "INSERT INTO transactions (id, tx_type, amount_cents, description, date, category_id, card_id, status, installment_group_id, installment_number, installment_total, is_recurring, notes, service_icon, payment_method, created_at)
+             VALUES (?1, 'expense', 41650, 'Mercado Livre — Monitor 27\" 4K', ?2, 'cat-compras', 'card-nubank', ?3, ?4, ?5, 6, 0, 'Compra parcelada sem juros', 'mercadolivre', 'credit', ?6)",
             params![Uuid::new_v4().to_string(), date_str, status, group_id, i, now_str],
         )
         .map_err(|e| format!("Erro inserindo parcela demo: {e}"))?;
@@ -485,8 +493,8 @@ pub fn seed_realistic_demo_data(conn: &Connection) -> Result<(), String> {
 
     let transfer_date = format!("{cur_y:04}-{cur_m:02}-10");
     conn.execute(
-        "INSERT INTO transactions (id, tx_type, amount_cents, description, date, account_id, target_account_id, status, is_recurring, notes, created_at)
-         VALUES (?1, 'transfer', 150000, 'Aporte Reserva de Emergência', ?2, 'acc-principal', 'acc-reserva', 'paid', 0, 'Meta mensal de reserva', ?3)",
+        "INSERT INTO transactions (id, tx_type, amount_cents, description, date, account_id, target_account_id, status, is_recurring, notes, payment_method, created_at)
+         VALUES (?1, 'transfer', 150000, 'Aporte Reserva de Emergência', ?2, 'acc-principal', 'acc-reserva', 'paid', 0, 'Meta mensal de reserva', 'transfer', ?3)",
         params![Uuid::new_v4().to_string(), transfer_date, now_str],
     )
     .map_err(|e| format!("Erro inserindo transferência demo: {e}"))?;

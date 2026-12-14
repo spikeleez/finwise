@@ -8,6 +8,7 @@ import type {
   CreditCard,
   DashboardSummary,
   Goal,
+  PaymentPreferences,
   ProfileSummary,
   ReportsSummary,
   StorageInfo,
@@ -23,6 +24,18 @@ export const api = {
   completeOnboarding: () => invoke<void>("complete_onboarding"),
   getTheme: () => invoke<ThemeMode>("get_theme"),
   setTheme: (theme: ThemeMode) => invoke<ThemeMode>("set_theme", { theme }),
+  getPaymentPreferences: () =>
+    invoke<PaymentPreferences>("get_payment_preferences"),
+  setPaymentPreferences: (params: {
+    defaultPaymentMethod: string | null;
+    defaultAccountId: string | null;
+    defaultCardId: string | null;
+  }) =>
+    invoke<PaymentPreferences>("set_payment_preferences", {
+      defaultPaymentMethod: params.defaultPaymentMethod,
+      defaultAccountId: params.defaultAccountId,
+      defaultCardId: params.defaultCardId,
+    }),
   getStorageInfo: () => invoke<StorageInfo>("get_storage_info"),
 
   // Profiles

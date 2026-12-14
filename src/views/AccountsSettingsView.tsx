@@ -16,16 +16,24 @@ import {
   CheckCircle2,
   AlertCircle,
 } from "lucide-react";
-import type { Account, ThemeMode } from "../types";
+import type { Account, CreditCard, PaymentPreferences, ThemeMode } from "../types";
 import type { AutoUpdaterState } from "../hooks/useAutoUpdater";
 import { formatBRL, parseBRLToCents } from "../lib/format";
+import { PAYMENT_METHODS, PaymentMethodIcon } from "../components/PaymentMethodBadge";
 
 interface AccountsSettingsViewProps {
   mode: "accounts" | "settings";
   accounts: Account[];
+  cards: CreditCard[];
   profileName: string;
   profileCount: number;
   theme: ThemeMode;
+  paymentPreferences: PaymentPreferences;
+  onSavePaymentPreferences: (prefs: {
+    defaultPaymentMethod: string | null;
+    defaultAccountId: string | null;
+    defaultCardId: string | null;
+  }) => Promise<void>;
   updater: AutoUpdaterState;
   onChangeTheme: (t: ThemeMode) => void;
   onCreateAccount: (params: {
@@ -53,9 +61,12 @@ const ACC_TYPE_LABEL: Record<string, string> = {
 export function AccountsSettingsView({
   mode,
   accounts,
+  cards,
   profileName,
   profileCount,
   theme,
+  paymentPreferences,
+  onSavePaymentPreferences,
   updater,
   onChangeTheme,
   onCreateAccount,
@@ -381,6 +392,108 @@ export function AccountsSettingsView({
                 <Sparkles size={14} />
                 <span>Carregar Dados de Exemplo</span>
               </button>
+            </div>
+          </div>
+
+          {/* Default Payment Method Preferences */}
+          <div className="fw-card flex flex-col gap-4 p-5 lg:col-span-12">
+            <div>
+              <h2 className="text-[15px] font-bold">Método de Pagamento Padrão</h2>
+              <p className="text-[12px]" style={{ color: "var(--fw-text-secondary)" }}>
+                Escolha a forma de pagamento, conta e cartão que já vêm selecionados ao abrir um
+                novo lançamento
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {PAYMENT_METHODS.map((pm) => {
+                const active = paymentPreferences.default_payment_method === pm.id;
+                return (
+                  <button
+                    key={pm.id}
+                    type="button"
+                    onClick={() =>
+                      onSavePaymentPreferences({
+                        defaultPaymentMethod: active ? null : pm.id,
+                        defaultAccountId: paymentPreferences.default_account_id,
+                        defaultCardId: paymentPreferences.default_card_id,
+                      })
+                    }
+                    className="inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-[12px] font-semibold transition-all cursor-pointer"
+                    style={{
+                      backgroundColor: active ? pm.bg : "var(--fw-bg-elevated)",
+                      color: active ? pm.color : "var(--fw-text-secondary)",
+                      border: active
+                        ? `1.5px solid ${pm.color}`
+                        : "1px solid var(--fw-border-subtle)",
+                    }}
+                  >
+                    <PaymentMethodIcon
+                      method={pm.id}
+                      size={14}
+                      color={active ? pm.color : undefined}
+                    />
+                    <span>{pm.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div>
+                <label
+                  className="mb-1 block text-[11px] font-semibold"
+                  style={{ color: "var(--fw-text-secondary)" }}
+                >
+                  Conta Padrão (PIX, Débito, Dinheiro, Boleto)
+                </label>
+                <select
+                  value={paymentPreferences.default_account_id ?? ""}
+                  onChange={(e) =>
+                    onSavePaymentPreferences({
+                      defaultPaymentMethod: paymentPreferences.default_payment_method,
+                      defaultAccountId: e.target.value || null,
+                      defaultCardId: paymentPreferences.default_card_id,
+                    })
+                  }
+                  className="fw-input w-full px-3 py-2 text-[13px]"
+                >
+                  <option value="">Primeira conta disponível</option>
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  className="mb-1 block text-[11px] font-semibold"
+                  style={{ color: "var(--fw-text-secondary)" }}
+                >
+                  Cartão de Crédito Padrão (quando escolher Crédito)
+                </label>
+                <select
+                  value={paymentPreferences.default_card_id ?? ""}
+                  onChange={(e) =>
+                    onSavePaymentPreferences({
+                      defaultPaymentMethod: paymentPreferences.default_payment_method,
+                      defaultAccountId: paymentPreferences.default_account_id,
+                      defaultCardId: e.target.value || null,
+                    })
+                  }
+                  className="fw-input w-full px-3 py-2 text-[13px]"
+                >
+                  <option value="">Nenhum cartão padrão</option>
+                  {cards.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nickname}
+                      {c.last4 ? ` •• ${c.last4}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 

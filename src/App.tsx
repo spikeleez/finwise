@@ -10,6 +10,7 @@ import type {
   Category,
   DashboardSummary,
   NavTab,
+  PaymentPreferences,
   ProfileSummary,
   ReportsSummary,
   ThemeMode,
@@ -56,6 +57,11 @@ export default function App() {
   const [cards, setCards] = useState<CardInvoiceView[]>([]);
   const [budgets, setBudgets] = useState<BudgetsAndGoalsView | null>(null);
   const [reports, setReports] = useState<ReportsSummary | null>(null);
+  const [paymentPrefs, setPaymentPrefs] = useState<PaymentPreferences>({
+    default_payment_method: "pix",
+    default_account_id: null,
+    default_card_id: null,
+  });
 
   // Filters, Modals & Toasts
   const [txTypeFilter, setTxTypeFilter] = useState("all");
@@ -109,7 +115,7 @@ export default function App() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [profs, accs, cats, dash, crds, buds, reps] = await Promise.all([
+      const [profs, accs, cats, dash, crds, buds, reps, prefs] = await Promise.all([
         api.listProfiles(),
         api.listAccounts(),
         api.listCategories(),
@@ -117,6 +123,7 @@ export default function App() {
         api.listCardsWithInvoices(year, month),
         api.getBudgetsAndGoals(year, month),
         api.getReportsSummary(year, month),
+        api.getPaymentPreferences(),
       ]);
       setProfiles(profs);
       setAccounts(accs);
@@ -125,6 +132,7 @@ export default function App() {
       setCards(crds);
       setBudgets(buds);
       setReports(reps);
+      setPaymentPrefs(prefs);
     } catch (err) {
       pushToast("error", `Erro ao carregar dados: ${String(err)}`);
     }
@@ -229,6 +237,20 @@ export default function App() {
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleSavePaymentPreferences = async (prefs: {
+    defaultPaymentMethod: string | null;
+    defaultAccountId: string | null;
+    defaultCardId: string | null;
+  }) => {
+    try {
+      const saved = await api.setPaymentPreferences(prefs);
+      setPaymentPrefs(saved);
+      pushToast("success", "Método de pagamento padrão atualizado!");
+    } catch (err) {
+      pushToast("error", String(err));
+    }
   };
 
   const openNewTx = (cardId: string | null = null) => {
@@ -362,6 +384,11 @@ export default function App() {
                     onExportCsv={handleExportCsv}
                     onPrint={handlePrint}
                     onOpenNewTx={() => openNewTx(null)}
+                    onEditTx={(tx) => {
+                      setEditingTx(tx);
+                      setDefaultCardId(null);
+                      setTxModalOpen(true);
+                    }}
                     onGoTransactions={() => setActiveTab("transactions")}
                     onSeedDemo={async () => {
                       try {
@@ -380,6 +407,7 @@ export default function App() {
                     transactions={transactions}
                     categories={categories}
                     accounts={accounts}
+                    cards={cards.map((c) => c.card)}
                     year={year}
                     month={month}
                     typeFilter={txTypeFilter}
@@ -459,6 +487,11 @@ export default function App() {
                       }
                     }}
                     onOpenNewTxForCard={(cardId) => openNewTx(cardId)}
+                    onEditTx={(tx) => {
+                      setEditingTx(tx);
+                      setDefaultCardId(null);
+                      setTxModalOpen(true);
+                    }}
                   />
                 )}
 
@@ -535,9 +568,12 @@ export default function App() {
                   <AccountsSettingsView
                     mode={activeTab}
                     accounts={accounts}
+                    cards={cards.map((c) => c.card)}
                     profileName={activeProfile?.name ?? "Meu Perfil"}
                     profileCount={profiles.length}
                     theme={theme}
+                    paymentPreferences={paymentPrefs}
+                    onSavePaymentPreferences={handleSavePaymentPreferences}
                     updater={updater}
                     onChangeTheme={handleThemeChange}
                     onCreateAccount={async (params) => {
@@ -596,6 +632,8 @@ export default function App() {
           open={txModalOpen}
           editingTx={editingTx}
           defaultCardId={defaultCardId}
+          paymentPreferences={paymentPrefs}
+          onSaveDefaultPayment={handleSavePaymentPreferences}
           onClose={() => {
             setTxModalOpen(false);
             setEditingTx(null);

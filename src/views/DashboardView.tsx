@@ -10,9 +10,10 @@ import {
   CheckCircle2,
   PiggyBank,
 } from "lucide-react";
-import type { DashboardSummary } from "../types";
+import type { DashboardSummary, TransactionView } from "../types";
 import type { SmartInsight } from "../lib/insights";
 import { BrandBadge } from "../components/BrandIcon";
+import { PaymentMethodBadge } from "../components/PaymentMethodBadge";
 import {
   formatBRL,
   formatDateShort,
@@ -29,6 +30,7 @@ interface DashboardViewProps {
   onExportCsv: () => void;
   onPrint: () => void;
   onOpenNewTx: () => void;
+  onEditTx?: (tx: TransactionView) => void;
   onGoTransactions: () => void;
   onSeedDemo: () => Promise<void>;
 }
@@ -41,6 +43,7 @@ export function DashboardView({
   onExportCsv,
   onPrint,
   onOpenNewTx,
+  onEditTx,
   onGoTransactions,
   onSeedDemo,
 }: DashboardViewProps) {
@@ -572,59 +575,85 @@ export function DashboardView({
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              {summary.recent_transactions.map((tx) => (
-                <div
-                  key={tx.id}
-                  className="flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5"
-                  style={{ backgroundColor: "var(--fw-bg-elevated)" }}
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <BrandBadge
-                      serviceIcon={tx.service_icon}
-                      description={tx.description}
-                      fallbackColor={tx.category_color}
-                      size={30}
-                    />
-                    <div className="min-w-0">
-                      <div className="truncate text-[13px] font-semibold">
-                        {tx.description}
-                        {tx.installment_total && tx.installment_total > 1
-                          ? ` (${tx.installment_number}/${tx.installment_total})`
-                          : ""}
+              {summary.recent_transactions.map((tx) => {
+                const isInst = Boolean(tx.installment_total && tx.installment_total > 1);
+                const realTotal =
+                  tx.installment_group_total_cents ??
+                  (isInst && tx.installment_total ? tx.amount_cents * tx.installment_total : null);
+                return (
+                  <div
+                    key={tx.id}
+                    onClick={() => onEditTx?.(tx)}
+                    className="flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 transition-colors hover:brightness-105 cursor-pointer"
+                    style={{ backgroundColor: "var(--fw-bg-elevated)" }}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <BrandBadge
+                        serviceIcon={tx.service_icon}
+                        description={tx.description}
+                        fallbackColor={tx.category_color}
+                        size={30}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold">
+                          <span className="truncate">{tx.description}</span>
+                          {isInst && (
+                            <span
+                              className="font-mono-num shrink-0 rounded px-1.5 py-0.5 text-[9.5px]"
+                              style={{
+                                backgroundColor: "var(--fw-status-info-bg)",
+                                color: "var(--fw-status-info)",
+                              }}
+                            >
+                              {tx.installment_number}/{tx.installment_total}
+                            </span>
+                          )}
+                          <PaymentMethodBadge method={tx.payment_method} compact />
+                        </div>
+                        <div className="truncate text-[11px]" style={{ color: "var(--fw-text-muted)" }}>
+                          {formatDateShort(tx.date)} · {tx.account_name}
+                          {tx.notes ? ` · ${tx.notes}` : ""}
+                        </div>
                       </div>
-                      <div className="truncate text-[11px]" style={{ color: "var(--fw-text-muted)" }}>
-                        {formatDateShort(tx.date)} · {tx.account_name}
-                        {tx.notes ? ` · ${tx.notes}` : ""}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                      <span
+                        className="hidden rounded-full px-2.5 py-0.5 text-[10px] font-medium sm:inline-block"
+                        style={{
+                          backgroundColor: "var(--fw-bg-surface)",
+                          border: "1px solid var(--fw-border-subtle)",
+                          color: "var(--fw-text-secondary)",
+                        }}
+                      >
+                        {tx.category_name}
+                      </span>
+                      <div className="min-w-[105px] text-right">
+                        <div
+                          className="font-mono-num text-[13px] font-bold"
+                          style={{
+                            color:
+                              tx.tx_type === "income"
+                                ? "var(--fw-status-income)"
+                                : tx.tx_type === "expense"
+                                ? "var(--fw-status-expense)"
+                                : "var(--fw-status-info)",
+                          }}
+                        >
+                          {formatSignedBRL(tx.amount_cents, tx.tx_type)}
+                        </div>
+                        {isInst && realTotal !== null && (
+                          <div
+                            className="font-mono-num text-[9.5px]"
+                            style={{ color: "var(--fw-text-muted)" }}
+                          >
+                            Total: {formatBRL(realTotal)}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-3">
-                    <span
-                      className="hidden rounded-full px-2.5 py-0.5 text-[10px] font-medium sm:inline-block"
-                      style={{
-                        backgroundColor: "var(--fw-bg-surface)",
-                        border: "1px solid var(--fw-border-subtle)",
-                        color: "var(--fw-text-secondary)",
-                      }}
-                    >
-                      {tx.category_name}
-                    </span>
-                    <span
-                      className="font-mono-num min-w-[100px] text-right text-[13px] font-bold"
-                      style={{
-                        color:
-                          tx.tx_type === "income"
-                            ? "var(--fw-status-income)"
-                            : tx.tx_type === "expense"
-                            ? "var(--fw-status-expense)"
-                            : "var(--fw-status-info)",
-                      }}
-                    >
-                      {formatSignedBRL(tx.amount_cents, tx.tx_type)}
-                    </span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

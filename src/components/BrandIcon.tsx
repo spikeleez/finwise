@@ -1,39 +1,297 @@
+import type { ComponentType } from "react";
+import {
+  siAirbnb,
+  siAliexpress,
+  siApple,
+  siClaude,
+  siCrunchyroll,
+  siDiscord,
+  siFacebook,
+  siFigma,
+  siGithub,
+  siGoogle,
+  siIfood,
+  siInstagram,
+  siMax,
+  siMercadopago,
+  siNetflix,
+  siNotion,
+  siNubank,
+  siPicpay,
+  siPlaystation,
+  siShopee,
+  siSpotify,
+  siSteam,
+  siTwitch,
+  siUber,
+  siWhatsapp,
+  siYoutube,
+  type SimpleIcon,
+} from "simple-icons";
+import { FaAmazon, FaXbox } from "react-icons/fa6";
+import { RiOpenaiFill } from "react-icons/ri";
+import { BsNintendoSwitch } from "react-icons/bs";
+import { TbBrandDisney } from "react-icons/tb";
+
 export interface BrandMeta {
   id: string;
   label: string;
   bg: string;
   fg: string;
   keywords: string[];
-  glyph: string;
+  simpleIcon?: SimpleIcon;
+  reactIcon?: ComponentType<{ size?: number; color?: string }>;
 }
 
 export const KNOWN_BRANDS: BrandMeta[] = [
-  { id: "netflix", label: "Netflix", bg: "#E50914", fg: "#FFFFFF", keywords: ["netflix"], glyph: "N" },
-  { id: "claude", label: "Claude", bg: "#D97757", fg: "#FFFFFF", keywords: ["claude", "anthropic"], glyph: "✳" },
-  { id: "chatgpt", label: "ChatGPT / OpenAI", bg: "#10A37F", fg: "#FFFFFF", keywords: ["chatgpt", "openai", "gpt"], glyph: "◎" },
-  { id: "amazon", label: "Amazon / Prime", bg: "#FF9900", fg: "#111827", keywords: ["amazon", "prime video", "kindle", "aws"], glyph: "a" },
-  { id: "discord", label: "Discord", bg: "#5865F2", fg: "#FFFFFF", keywords: ["discord", "nitro"], glyph: "D" },
-  { id: "mercadolivre", label: "Mercado Livre", bg: "#FFE600", fg: "#1F2937", keywords: ["mercado livre", "mercadolivre", "meli", "mercado pago"], glyph: "ML" },
-  { id: "facebook", label: "Facebook / Meta", bg: "#1877F2", fg: "#FFFFFF", keywords: ["facebook", "meta ads", "face"], glyph: "f" },
-  { id: "instagram", label: "Instagram", bg: "#E1306C", fg: "#FFFFFF", keywords: ["instagram", "insta"], glyph: "IG" },
-  { id: "spotify", label: "Spotify", bg: "#1DB954", fg: "#FFFFFF", keywords: ["spotify"], glyph: "♪" },
-  { id: "youtube", label: "YouTube", bg: "#FF0000", fg: "#FFFFFF", keywords: ["youtube", "yt premium"], glyph: "▶" },
-  { id: "ifood", label: "iFood", bg: "#EA1D2C", fg: "#FFFFFF", keywords: ["ifood", "i food"], glyph: "iF" },
-  { id: "uber", label: "Uber", bg: "#111111", fg: "#FFFFFF", keywords: ["uber", "uber eats"], glyph: "U" },
-  { id: "99", label: "99App", bg: "#FACC15", fg: "#111827", keywords: ["99pop", "99taxi", "99 app", "99food"], glyph: "99" },
-  { id: "disney", label: "Disney+", bg: "#113CCF", fg: "#FFFFFF", keywords: ["disney", "star+"], glyph: "D+" },
-  { id: "hbo", label: "Max / HBO", bg: "#002BE7", fg: "#FFFFFF", keywords: ["hbo", "max "], glyph: "M" },
-  { id: "apple", label: "Apple / iCloud", bg: "#1F2937", fg: "#FFFFFF", keywords: ["apple", "icloud", "app store"], glyph: "" },
-  { id: "google", label: "Google / One", bg: "#4285F4", fg: "#FFFFFF", keywords: ["google", "gsuite", "play store"], glyph: "G" },
-  { id: "steam", label: "Steam", bg: "#1B2838", fg: "#66C0F4", keywords: ["steam", "valve"], glyph: "S" },
-  { id: "playstation", label: "PlayStation", bg: "#003791", fg: "#FFFFFF", keywords: ["playstation", "psn", "ps plus"], glyph: "PS" },
-  { id: "xbox", label: "Xbox / Game Pass", bg: "#107C10", fg: "#FFFFFF", keywords: ["xbox", "game pass", "gamepass"], glyph: "X" },
-  { id: "twitch", label: "Twitch", bg: "#9146FF", fg: "#FFFFFF", keywords: ["twitch"], glyph: "Tw" },
-  { id: "shopee", label: "Shopee", bg: "#EE4D2D", fg: "#FFFFFF", keywords: ["shopee"], glyph: "Sh" },
-  { id: "github", label: "GitHub", bg: "#24292F", fg: "#FFFFFF", keywords: ["github", "copilot"], glyph: "GH" },
-  { id: "figma", label: "Figma", bg: "#A259FF", fg: "#FFFFFF", keywords: ["figma"], glyph: "Fi" },
-  { id: "nubank", label: "Nubank", bg: "#820AD1", fg: "#FFFFFF", keywords: ["nubank", "nu "], glyph: "Nu" },
-  { id: "inter", label: "Inter", bg: "#FF7A00", fg: "#FFFFFF", keywords: ["banco inter", "inter "], glyph: "In" },
+  {
+    id: "apple",
+    label: "Apple / iCloud",
+    bg: "#18181B",
+    fg: "#FFFFFF",
+    keywords: ["apple", "icloud", "app store", "iphone", "macbook", "ipad", "apple tv", "apple music"],
+    simpleIcon: siApple,
+  },
+  {
+    id: "amazon",
+    label: "Amazon / Prime",
+    bg: "#FF9900",
+    fg: "#111827",
+    keywords: ["amazon", "prime video", "amazon prime", "kindle", "aws"],
+    reactIcon: FaAmazon,
+  },
+  {
+    id: "playstation",
+    label: "PlayStation",
+    bg: "#003791",
+    fg: "#FFFFFF",
+    keywords: ["playstation", "psn", "ps plus", "ps5", "ps4", "sony playstation"],
+    simpleIcon: siPlaystation,
+  },
+  {
+    id: "ifood",
+    label: "iFood",
+    bg: "#EA1D2C",
+    fg: "#FFFFFF",
+    keywords: ["ifood", "i food", "clube ifood"],
+    simpleIcon: siIfood,
+  },
+  {
+    id: "netflix",
+    label: "Netflix",
+    bg: "#E50914",
+    fg: "#FFFFFF",
+    keywords: ["netflix"],
+    simpleIcon: siNetflix,
+  },
+  {
+    id: "claude",
+    label: "Claude",
+    bg: "#D97757",
+    fg: "#FFFFFF",
+    keywords: ["claude", "anthropic"],
+    simpleIcon: siClaude,
+  },
+  {
+    id: "chatgpt",
+    label: "ChatGPT / OpenAI",
+    bg: "#10A37F",
+    fg: "#FFFFFF",
+    keywords: ["chatgpt", "openai", "gpt"],
+    reactIcon: RiOpenaiFill,
+  },
+  {
+    id: "discord",
+    label: "Discord",
+    bg: "#5865F2",
+    fg: "#FFFFFF",
+    keywords: ["discord", "nitro"],
+    simpleIcon: siDiscord,
+  },
+  {
+    id: "mercadolivre",
+    label: "Mercado Livre / Pago",
+    bg: "#009EE3",
+    fg: "#FFFFFF",
+    keywords: ["mercado livre", "mercadolivre", "meli", "mercado pago", "mercadopago"],
+    simpleIcon: siMercadopago,
+  },
+  {
+    id: "spotify",
+    label: "Spotify",
+    bg: "#1DB954",
+    fg: "#FFFFFF",
+    keywords: ["spotify"],
+    simpleIcon: siSpotify,
+  },
+  {
+    id: "youtube",
+    label: "YouTube",
+    bg: "#FF0000",
+    fg: "#FFFFFF",
+    keywords: ["youtube", "yt premium", "youtube music"],
+    simpleIcon: siYoutube,
+  },
+  {
+    id: "uber",
+    label: "Uber",
+    bg: "#111111",
+    fg: "#FFFFFF",
+    keywords: ["uber", "uber eats", "uber one"],
+    simpleIcon: siUber,
+  },
+  {
+    id: "steam",
+    label: "Steam",
+    bg: "#1B2838",
+    fg: "#FFFFFF",
+    keywords: ["steam", "valve"],
+    simpleIcon: siSteam,
+  },
+  {
+    id: "xbox",
+    label: "Xbox / Game Pass",
+    bg: "#107C10",
+    fg: "#FFFFFF",
+    keywords: ["xbox", "game pass", "gamepass"],
+    reactIcon: FaXbox,
+  },
+  {
+    id: "nintendo",
+    label: "Nintendo",
+    bg: "#E60012",
+    fg: "#FFFFFF",
+    keywords: ["nintendo", "switch", "eshop"],
+    reactIcon: BsNintendoSwitch,
+  },
+  {
+    id: "disney",
+    label: "Disney+",
+    bg: "#113CCF",
+    fg: "#FFFFFF",
+    keywords: ["disney", "star+"],
+    reactIcon: TbBrandDisney,
+  },
+  {
+    id: "hbo",
+    label: "Max / HBO",
+    bg: "#002BE7",
+    fg: "#FFFFFF",
+    keywords: ["hbo", "max ", "hbomax"],
+    simpleIcon: siMax,
+  },
+  {
+    id: "crunchyroll",
+    label: "Crunchyroll",
+    bg: "#F47521",
+    fg: "#FFFFFF",
+    keywords: ["crunchyroll"],
+    simpleIcon: siCrunchyroll,
+  },
+  {
+    id: "twitch",
+    label: "Twitch",
+    bg: "#9146FF",
+    fg: "#FFFFFF",
+    keywords: ["twitch"],
+    simpleIcon: siTwitch,
+  },
+  {
+    id: "facebook",
+    label: "Facebook / Meta",
+    bg: "#0866FF",
+    fg: "#FFFFFF",
+    keywords: ["facebook", "meta ads", "face"],
+    simpleIcon: siFacebook,
+  },
+  {
+    id: "instagram",
+    label: "Instagram",
+    bg: "#E1306C",
+    fg: "#FFFFFF",
+    keywords: ["instagram", "insta"],
+    simpleIcon: siInstagram,
+  },
+  {
+    id: "whatsapp",
+    label: "WhatsApp",
+    bg: "#25D366",
+    fg: "#FFFFFF",
+    keywords: ["whatsapp", "whats"],
+    simpleIcon: siWhatsapp,
+  },
+  {
+    id: "shopee",
+    label: "Shopee",
+    bg: "#EE4D2D",
+    fg: "#FFFFFF",
+    keywords: ["shopee"],
+    simpleIcon: siShopee,
+  },
+  {
+    id: "aliexpress",
+    label: "AliExpress",
+    bg: "#E62E04",
+    fg: "#FFFFFF",
+    keywords: ["aliexpress", "ali express"],
+    simpleIcon: siAliexpress,
+  },
+  {
+    id: "google",
+    label: "Google / One",
+    bg: "#4285F4",
+    fg: "#FFFFFF",
+    keywords: ["google", "gsuite", "play store", "google one", "gemini"],
+    simpleIcon: siGoogle,
+  },
+  {
+    id: "github",
+    label: "GitHub",
+    bg: "#24292F",
+    fg: "#FFFFFF",
+    keywords: ["github", "copilot"],
+    simpleIcon: siGithub,
+  },
+  {
+    id: "figma",
+    label: "Figma",
+    bg: "#1E1E1E",
+    fg: "#FFFFFF",
+    keywords: ["figma"],
+    simpleIcon: siFigma,
+  },
+  {
+    id: "notion",
+    label: "Notion",
+    bg: "#191919",
+    fg: "#FFFFFF",
+    keywords: ["notion"],
+    simpleIcon: siNotion,
+  },
+  {
+    id: "airbnb",
+    label: "Airbnb",
+    bg: "#FF5A5F",
+    fg: "#FFFFFF",
+    keywords: ["airbnb"],
+    simpleIcon: siAirbnb,
+  },
+  {
+    id: "nubank",
+    label: "Nubank",
+    bg: "#820AD1",
+    fg: "#FFFFFF",
+    keywords: ["nubank", "nu ", "ultravioleta"],
+    simpleIcon: siNubank,
+  },
+  {
+    id: "picpay",
+    label: "PicPay",
+    bg: "#21C25E",
+    fg: "#FFFFFF",
+    keywords: ["picpay", "pic pay"],
+    simpleIcon: siPicpay,
+  },
 ];
 
 export function detectBrandId(text: string): string | null {
@@ -51,6 +309,14 @@ export function getBrandById(id: string | null | undefined): BrandMeta | null {
   return KNOWN_BRANDS.find((b) => b.id === id) ?? null;
 }
 
+export function resolveBrand(
+  serviceIcon?: string | null,
+  description?: string
+): BrandMeta | null {
+  const resolvedId = serviceIcon || (description ? detectBrandId(description) : null);
+  return getBrandById(resolvedId);
+}
+
 export function BrandBadge({
   serviceIcon,
   description,
@@ -62,8 +328,7 @@ export function BrandBadge({
   fallbackColor?: string;
   size?: number;
 }) {
-  const resolvedId = serviceIcon || (description ? detectBrandId(description) : null);
-  const brand = getBrandById(resolvedId);
+  const brand = resolveBrand(serviceIcon, description);
 
   if (!brand) {
     return (
@@ -87,20 +352,33 @@ export function BrandBadge({
     );
   }
 
+  const iconSize = Math.max(12, Math.round(size * 0.56));
+  const ReactIcon = brand.reactIcon;
+
   return (
     <div
-      className="flex shrink-0 items-center justify-center rounded-lg font-extrabold select-none shadow-xs"
+      className="flex shrink-0 items-center justify-center rounded-lg select-none shadow-xs"
       style={{
         width: size,
         height: size,
         backgroundColor: brand.bg,
         color: brand.fg,
-        fontSize: brand.glyph.length > 1 ? Math.round(size * 0.36) : Math.round(size * 0.48),
-        letterSpacing: "-0.03em",
       }}
       title={brand.label}
     >
-      {brand.glyph}
+      {brand.simpleIcon ? (
+        <svg
+          width={iconSize}
+          height={iconSize}
+          viewBox="0 0 24 24"
+          fill={brand.fg}
+          aria-hidden="true"
+        >
+          <path d={brand.simpleIcon.path} />
+        </svg>
+      ) : ReactIcon ? (
+        <ReactIcon size={iconSize} color={brand.fg} />
+      ) : null}
     </div>
   );
 }

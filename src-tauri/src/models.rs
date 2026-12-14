@@ -54,6 +54,13 @@ pub struct AppBootstrap {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PaymentPreferences {
+    pub default_payment_method: Option<String>,
+    pub default_account_id: Option<String>,
+    pub default_card_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Account {
     pub id: String,
     pub name: String,
@@ -126,9 +133,13 @@ pub struct TransactionView {
     pub installment_group_id: Option<String>,
     pub installment_number: Option<i32>,
     pub installment_total: Option<i32>,
+    pub installment_group_total_cents: Option<i64>,
+    pub installment_group_paid_count: Option<i64>,
     pub is_recurring: bool,
     pub notes: Option<String>,
     pub service_icon: Option<String>,
+    pub payment_method: Option<String>,
+    pub created_at: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -146,6 +157,9 @@ pub struct TransactionInput {
     pub is_recurring: bool,
     pub notes: Option<String>,
     pub service_icon: Option<String>,
+    pub payment_method: Option<String>,
+    #[serde(default)]
+    pub update_all_installments: Option<bool>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -156,6 +170,9 @@ pub struct TransactionFilter {
     pub category_id: Option<String>,
     pub account_id: Option<String>,
     pub card_id: Option<String>,
+    pub payment_method: Option<String>,
+    pub service_icon: Option<String>,
+    pub status: Option<String>,
     pub search: Option<String>,
 }
 

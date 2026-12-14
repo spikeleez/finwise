@@ -16,6 +16,12 @@ export interface AppBootstrap {
   active_profile_id: string;
 }
 
+export interface PaymentPreferences {
+  default_payment_method: string | null;
+  default_account_id: string | null;
+  default_card_id: string | null;
+}
+
 export interface ProfileSummary {
   id: string;
   name: string;
@@ -98,9 +104,13 @@ export interface TransactionView {
   installment_group_id: string | null;
   installment_number: number | null;
   installment_total: number | null;
+  installment_group_total_cents: number | null;
+  installment_group_paid_count: number | null;
   is_recurring: boolean;
   notes: string | null;
   service_icon: string | null;
+  payment_method: string | null;
+  created_at: string;
 }
 
 export interface TransactionInput {
@@ -117,6 +127,8 @@ export interface TransactionInput {
   is_recurring: boolean;
   notes: string | null;
   service_icon: string | null;
+  payment_method: string | null;
+  update_all_installments?: boolean;
 }
 
 export interface TransactionFilter {
@@ -126,6 +138,9 @@ export interface TransactionFilter {
   category_id?: string;
   account_id?: string;
   card_id?: string;
+  payment_method?: string;
+  service_icon?: string;
+  status?: string;
   search?: string;
 }
 
