@@ -1,7 +1,7 @@
+import { useMemo } from "react";
 import { motion } from "framer-motion";
 import {
   Download,
-  Printer,
   Sparkles,
   Plus,
   ArrowRight,
@@ -9,9 +9,11 @@ import {
   AlertTriangle,
   CheckCircle2,
   PiggyBank,
+  HeartHandshake,
 } from "lucide-react";
 import type { DashboardSummary, TransactionView } from "../types";
 import type { SmartInsight } from "../lib/insights";
+import { pickWelcomeMessage } from "../lib/welcomeMessages";
 import { BrandBadge } from "../components/BrandIcon";
 import { PaymentMethodBadge } from "../components/PaymentMethodBadge";
 import {
@@ -23,12 +25,14 @@ import {
 } from "../lib/format";
 
 interface DashboardViewProps {
+  profileName: string;
+  totalCaixinhasCents: number;
+  welcomeSeed: number;
   summary: DashboardSummary | null;
   insights: SmartInsight[];
   year: number;
   month: number;
   onExportCsv: () => void;
-  onPrint: () => void;
   onOpenNewTx: () => void;
   onEditTx?: (tx: TransactionView) => void;
   onGoTransactions: () => void;
@@ -36,17 +40,24 @@ interface DashboardViewProps {
 }
 
 export function DashboardView({
+  profileName,
+  totalCaixinhasCents,
+  welcomeSeed,
   summary,
   insights,
   year,
   month,
   onExportCsv,
-  onPrint,
   onOpenNewTx,
   onEditTx,
   onGoTransactions,
   onSeedDemo,
 }: DashboardViewProps) {
+  const welcome = useMemo(
+    () => pickWelcomeMessage(profileName, summary, totalCaixinhasCents, welcomeSeed),
+    [profileName, summary, totalCaixinhasCents, welcomeSeed]
+  );
+
   if (!summary) {
     return (
       <div
@@ -69,26 +80,32 @@ export function DashboardView({
       ? Math.round((summary.total_expense_cents / summary.total_budget_cents) * 100)
       : 0;
 
+  const welcomeBadgeColors =
+    welcome.tone === "positive"
+      ? { bg: "var(--fw-status-income-bg)", fg: "var(--fw-status-income)" }
+      : welcome.tone === "focus"
+      ? { bg: "var(--fw-status-warning-bg)", fg: "var(--fw-status-warning)" }
+      : { bg: "var(--fw-accent-primary-soft)", fg: "var(--fw-accent-primary)" };
+
+  // Donut SVG geometry for Category Spending
+  const donutSize = 132;
+  const donutRadius = 48;
+  const donutCircumference = 2 * Math.PI * donutRadius;
+  const topCats = summary.category_spending.slice(0, 5);
+  let donutAccum = 0;
+
   return (
     <div className="flex flex-col gap-5">
       {/* Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-[22px] font-bold tracking-tight leading-tight">Visão Geral</h1>
-          <p className="text-[12px]" style={{ color: "var(--fw-text-secondary)" }}>
+          <p className="text-[12.5px]" style={{ color: "var(--fw-text-secondary)" }}>
             Acompanhe seu saldo do início ao fim de {monthName} {year}, entradas, saídas e faturas
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onPrint}
-            className="fw-btn-secondary flex items-center gap-1.5 px-3.5 py-2 text-[12px] cursor-pointer"
-          >
-            <Printer size={14} />
-            <span>Imprimir / PDF</span>
-          </button>
           <button
             type="button"
             onClick={onExportCsv}
@@ -99,6 +116,54 @@ export function DashboardView({
           </button>
         </div>
       </div>
+
+      {/* Dedicated Dynamic Motivational Welcome Card (Randomized on each app open based on account health) */}
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35 }}
+        className="fw-card relative overflow-hidden p-5"
+        style={{
+          background: "var(--fw-accent-gradient-soft)",
+          borderColor: "var(--fw-border-strong)",
+        }}
+      >
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 flex-1 items-start gap-3.5">
+            <div
+              className="fw-accent-bg mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+              style={{ color: "var(--fw-text-on-accent)" }}
+            >
+              <HeartHandshake size={20} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[15px] font-extrabold tracking-tight">
+                  {welcome.greeting}
+                </span>
+                <span
+                  className="rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold"
+                  style={{
+                    backgroundColor: welcomeBadgeColors.bg,
+                    color: welcomeBadgeColors.fg,
+                  }}
+                >
+                  {welcome.badge}
+                </span>
+              </div>
+              <div className="mt-1 text-[13.5px] font-semibold leading-snug">
+                {welcome.headline}
+              </div>
+              <p
+                className="mt-1 text-[12.5px] leading-relaxed"
+                style={{ color: "var(--fw-text-secondary)" }}
+              >
+                {welcome.tip}
+              </p>
+            </div>
+          </div>
+        </div>
+      </motion.div>
 
       {/* Empty state quick-start banner */}
       {!summary.has_any_transactions && (
@@ -446,59 +511,90 @@ export function DashboardView({
             </div>
           </div>
 
-          <div className="grid h-[185px] grid-cols-6 items-end gap-2.5 pt-2">
-            {summary.cash_flow_6m.map((pt, idx) => {
-              const isSelected = pt.year === year && pt.month === month;
-              const incH = Math.max(4, Math.round((pt.income_cents / maxFlow) * 132));
-              const expH = Math.max(4, Math.round((pt.expense_cents / maxFlow) * 132));
-              return (
-                <div
-                  key={`${pt.year}-${pt.month}`}
-                  className="flex flex-col items-center gap-2 rounded-lg px-2 py-2 transition-colors"
-                  style={{
-                    backgroundColor: isSelected ? "var(--fw-bg-elevated)" : "transparent",
-                    border: isSelected
-                      ? "1px solid var(--fw-border-default)"
-                      : "1px solid transparent",
-                  }}
-                  title={`${pt.label}/${pt.year}\nEntradas: ${formatBRL(pt.income_cents)}\nSaídas: ${formatBRL(pt.expense_cents)}\nLíquido: ${formatSignedBRL(pt.net_cents)}`}
-                >
-                  <div className="flex h-[136px] items-end gap-1.5">
-                    <motion.div
-                      initial={{ height: 0 }}
-                      animate={{ height: incH }}
-                      transition={{ delay: idx * 0.04, duration: 0.4, ease: "easeOut" }}
-                      className="w-4 rounded-t-md xl:w-5"
-                      style={{ backgroundColor: "var(--fw-status-income)" }}
-                    />
-                    <motion.div
-                      initial={{ height: 0 }}
-                      animate={{ height: expH }}
-                      transition={{ delay: idx * 0.04 + 0.05, duration: 0.4, ease: "easeOut" }}
-                      className="w-4 rounded-t-md xl:w-5"
-                      style={{ backgroundColor: "var(--fw-status-expense)" }}
-                    />
-                  </div>
+          {/* Upgraded 6M Cash Flow Chart with Gridlines, Scale & Gradient Bars */}
+          <div className="relative mt-1 flex h-[215px] flex-col justify-end pt-3">
+            {/* Subtle horizontal reference gridlines */}
+            <div className="pointer-events-none absolute inset-x-0 top-3 bottom-8 flex flex-col justify-between">
+              {[1, 0.5, 0].map((ratio) => (
+                <div key={ratio} className="flex items-center gap-2">
                   <span
-                    className="font-mono-num text-[11px]"
-                    style={{
-                      color: isSelected ? "var(--fw-text-primary)" : "var(--fw-text-secondary)",
-                      fontWeight: isSelected ? 700 : 500,
-                    }}
+                    className="font-mono-num w-14 shrink-0 text-right text-[10px]"
+                    style={{ color: "var(--fw-text-muted)" }}
                   >
-                    {pt.label}
+                    {ratio === 0 ? "R$ 0" : formatBRL(Math.round(maxFlow * ratio)).replace(",00", "")}
                   </span>
+                  <div
+                    className="h-px flex-1"
+                    style={{
+                      backgroundColor: "var(--fw-border-subtle)",
+                      opacity: ratio === 0 ? 0.9 : 0.55,
+                    }}
+                  />
                 </div>
-              );
-            })}
+              ))}
+            </div>
+
+            <div className="relative z-10 grid grid-cols-6 items-end gap-2 pl-16">
+              {summary.cash_flow_6m.map((pt, idx) => {
+                const isSelected = pt.year === year && pt.month === month;
+                const incH = Math.max(6, Math.round((pt.income_cents / maxFlow) * 144));
+                const expH = Math.max(6, Math.round((pt.expense_cents / maxFlow) * 144));
+                return (
+                  <div
+                    key={`${pt.year}-${pt.month}`}
+                    className="group flex flex-col items-center gap-2 rounded-xl px-1.5 py-1.5 transition-all"
+                    style={{
+                      backgroundColor: isSelected ? "var(--fw-bg-elevated)" : "transparent",
+                      border: isSelected
+                        ? "1px solid var(--fw-border-default)"
+                        : "1px solid transparent",
+                    }}
+                    title={`${pt.label}/${pt.year}\nEntradas: ${formatBRL(pt.income_cents)}\nSaídas: ${formatBRL(pt.expense_cents)}\nLíquido: ${formatSignedBRL(pt.net_cents)}`}
+                  >
+                    <div className="flex h-[148px] items-end gap-1.5">
+                      <motion.div
+                        initial={{ height: 0 }}
+                        animate={{ height: incH }}
+                        transition={{ delay: idx * 0.05, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                        className="w-4 rounded-t-lg transition-all group-hover:brightness-115 xl:w-5"
+                        style={{
+                          background: "linear-gradient(180deg, #34D399 0%, #059669 100%)",
+                          boxShadow: isSelected ? "0 0 12px rgba(52, 211, 153, 0.32)" : "none",
+                        }}
+                      />
+                      <motion.div
+                        initial={{ height: 0 }}
+                        animate={{ height: expH }}
+                        transition={{ delay: idx * 0.05 + 0.05, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                        className="w-4 rounded-t-lg transition-all group-hover:brightness-115 xl:w-5"
+                        style={{
+                          background: "linear-gradient(180deg, #FB7185 0%, #E11D48 100%)",
+                          boxShadow: isSelected ? "0 0 12px rgba(251, 113, 133, 0.3)" : "none",
+                        }}
+                      />
+                    </div>
+                    <span
+                      className="font-mono-num text-[11.5px]"
+                      style={{
+                        color: isSelected ? "var(--fw-text-primary)" : "var(--fw-text-secondary)",
+                        fontWeight: isSelected ? 700 : 500,
+                      }}
+                    >
+                      {pt.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        <div className="fw-card flex flex-col gap-3 p-5 lg:col-span-5">
+        {/* Upgraded Category Spending with Animated SVG Donut + Breakdown */}
+        <div className="fw-card flex flex-col gap-4 p-5 lg:col-span-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-[14px] font-semibold">De Onde Sai o Dinheiro</h2>
+            <h2 className="text-[14.5px] font-semibold">De Onde Sai o Dinheiro</h2>
             <span
-              className="font-mono-num text-[12px] font-bold"
+              className="font-mono-num text-[12.5px] font-bold"
               style={{ color: "var(--fw-text-secondary)" }}
             >
               {formatBRL(summary.total_expense_cents)}
@@ -507,44 +603,90 @@ export function DashboardView({
 
           {summary.category_spending.length === 0 ? (
             <div
-              className="flex flex-1 items-center justify-center py-8 text-[12px]"
+              className="flex flex-1 items-center justify-center py-8 text-[12.5px]"
               style={{ color: "var(--fw-text-muted)" }}
             >
               Nenhuma despesa paga em {monthName}.
             </div>
           ) : (
-            <div className="flex flex-col gap-3">
-              {summary.category_spending.slice(0, 5).map((cat, idx) => (
-                <div key={cat.category_id} className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[12px]">
-                    <span className="flex min-w-0 items-center gap-2 font-medium">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+            <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+              {/* SVG Donut Chart */}
+              <div className="relative shrink-0" style={{ width: donutSize, height: donutSize }}>
+                <svg width={donutSize} height={donutSize} viewBox={`0 0 ${donutSize} ${donutSize}`}>
+                  <circle
+                    cx={donutSize / 2}
+                    cy={donutSize / 2}
+                    r={donutRadius}
+                    fill="none"
+                    stroke="var(--fw-bg-elevated)"
+                    strokeWidth="14"
+                  />
+                  {topCats.map((cat) => {
+                    const frac = Math.max(0.01, cat.share_pct / 100);
+                    const dash = frac * donutCircumference;
+                    const offset = donutCircumference * (1 - donutAccum);
+                    donutAccum += frac;
+                    return (
+                      <circle
+                        key={cat.category_id}
+                        cx={donutSize / 2}
+                        cy={donutSize / 2}
+                        r={donutRadius}
+                        fill="none"
+                        stroke={cat.color}
+                        strokeWidth="14"
+                        strokeDasharray={`${Math.max(2, dash - 2)} ${donutCircumference}`}
+                        strokeDashoffset={offset}
+                        strokeLinecap="round"
+                        transform={`rotate(-90 ${donutSize / 2} ${donutSize / 2})`}
+                      />
+                    );
+                  })}
+                </svg>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span className="text-[9.5px] font-semibold uppercase" style={{ color: "var(--fw-text-muted)" }}>
+                    Top {topCats.length}
+                  </span>
+                  <span className="font-mono-num text-[12px] font-extrabold">
+                    {formatBRL(summary.total_expense_cents).replace(",00", "")}
+                  </span>
+                </div>
+              </div>
+
+              {/* Category Bars Legend */}
+              <div className="flex min-w-0 flex-1 flex-col gap-2.5 w-full">
+                {topCats.map((cat, idx) => (
+                  <div key={cat.category_id} className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2 text-[12px]">
+                      <span className="flex min-w-0 items-center gap-2 font-medium">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: cat.color }}
+                        />
+                        <span className="truncate">{cat.name}</span>
+                      </span>
+                      <span className="font-mono-num flex shrink-0 items-center gap-1.5 text-[11.5px]">
+                        <strong>{formatBRL(cat.spent_cents)}</strong>
+                        <span style={{ color: "var(--fw-text-secondary)" }}>
+                          {cat.share_pct.toFixed(0)}%
+                        </span>
+                      </span>
+                    </div>
+                    <div
+                      className="h-2 w-full overflow-hidden rounded-full"
+                      style={{ backgroundColor: "var(--fw-bg-elevated)" }}
+                    >
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{ width: `${Math.max(4, Math.min(100, cat.share_pct))}%` }}
+                        transition={{ delay: idx * 0.05, duration: 0.45, ease: "easeOut" }}
+                        className="h-full rounded-full"
                         style={{ backgroundColor: cat.color }}
                       />
-                      <span className="truncate">{cat.name}</span>
-                    </span>
-                    <span className="font-mono-num flex shrink-0 items-center gap-2 text-[11px]">
-                      <strong>{formatBRL(cat.spent_cents)}</strong>
-                      <span style={{ color: "var(--fw-text-muted)" }}>
-                        {cat.share_pct.toFixed(1)}%
-                      </span>
-                    </span>
+                    </div>
                   </div>
-                  <div
-                    className="h-1.5 w-full overflow-hidden rounded-full"
-                    style={{ backgroundColor: "var(--fw-bg-elevated)" }}
-                  >
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${Math.max(4, Math.min(100, cat.share_pct))}%` }}
-                      transition={{ delay: idx * 0.05, duration: 0.45, ease: "easeOut" }}
-                      className="h-full rounded-full"
-                      style={{ backgroundColor: cat.color }}
-                    />
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           )}
         </div>

@@ -1,9 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Search,
   Plus,
   Download,
-  Printer,
   Trash2,
   CheckCircle2,
   Clock,
@@ -53,7 +52,27 @@ interface TransactionsViewProps {
   onDelete: (id: string) => Promise<void>;
   onOpenNewTx: () => void;
   onExportCsv: () => void;
-  onPrint: () => void;
+}
+
+const SORT_STORAGE_KEY = "finwise.transactions.sortBy.v1";
+const VALID_SORTS: SortOption[] = [
+  "date_desc",
+  "date_asc",
+  "amount_desc",
+  "amount_asc",
+  "service_asc",
+  "category_asc",
+  "description_asc",
+];
+
+function loadSavedSort(): SortOption {
+  try {
+    const saved = localStorage.getItem(SORT_STORAGE_KEY) as SortOption | null;
+    if (saved && VALID_SORTS.includes(saved)) return saved;
+  } catch {
+    // ignore
+  }
+  return "date_desc";
 }
 
 export function TransactionsView({
@@ -76,7 +95,6 @@ export function TransactionsView({
   onDelete,
   onOpenNewTx,
   onExportCsv,
-  onPrint,
 }: TransactionsViewProps) {
   const [serviceFilter, setServiceFilter] = useState<string>("");
   const [paymentFilter, setPaymentFilter] = useState<string>("");
@@ -85,8 +103,16 @@ export function TransactionsView({
   const [installmentFilter, setInstallmentFilter] = useState<string>("");
   const [minValStr, setMinValStr] = useState<string>("");
   const [maxValStr, setMaxValStr] = useState<string>("");
-  const [sortBy, setSortBy] = useState<SortOption>("date_desc");
+  const [sortBy, setSortBy] = useState<SortOption>(() => loadSavedSort());
   const [showAdvanced, setShowAdvanced] = useState<boolean>(true);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SORT_STORAGE_KEY, sortBy);
+    } catch {
+      // ignore
+    }
+  }, [sortBy]);
 
   const displayedTransactions = useMemo(() => {
     const minCents = minValStr.trim() ? parseBRLToCents(minValStr) : null;
@@ -220,14 +246,6 @@ export function TransactionsView({
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onPrint}
-            className="fw-btn-secondary flex items-center gap-1.5 px-3 py-2 text-[12px] cursor-pointer"
-          >
-            <Printer size={14} />
-            <span>Imprimir / PDF</span>
-          </button>
           <button
             type="button"
             onClick={onExportCsv}

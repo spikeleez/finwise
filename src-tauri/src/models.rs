@@ -233,6 +233,34 @@ pub struct DashboardSummary {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Salary {
+    pub id: String,
+    pub source_name: String,
+    pub role_label: Option<String>,
+    pub amount_cents: i64,
+    pub pay_day: i32,
+    pub account_id: Option<String>,
+    pub account_name: String,
+    pub is_active: bool,
+    pub started_at: String,
+    pub ended_at: Option<String>,
+    pub notes: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GoalMovement {
+    pub id: String,
+    pub goal_id: String,
+    pub goal_name: String,
+    pub kind: String,
+    pub amount_cents: i64,
+    pub date: String,
+    pub note: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Goal {
     pub id: String,
     pub name: String,
@@ -240,6 +268,10 @@ pub struct Goal {
     pub current_cents: i64,
     pub deadline: Option<String>,
     pub color: String,
+    pub purpose: String,
+    pub institution: Option<String>,
+    pub notes: Option<String>,
+    pub recent_movements: Vec<GoalMovement>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -286,14 +318,75 @@ pub struct IncomeSource {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ForecastMonthPoint {
+    pub year: i32,
+    pub month: u32,
+    pub label: String,
+    pub predicted_income_cents: i64,
+    pub salary_income_cents: i64,
+    pub extra_income_cents: i64,
+    pub predicted_expense_cents: i64,
+    pub scheduled_installments_cents: i64,
+    pub recurring_expense_cents: i64,
+    pub variable_expense_cents: i64,
+    pub predicted_net_cents: i64,
+    pub projected_balance_cents: i64,
+    pub projected_total_wealth_cents: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CategoryForecast {
+    pub category_id: String,
+    pub name: String,
+    pub color: String,
+    pub avg_monthly_cents: i64,
+    pub current_month_cents: i64,
+    pub predicted_next_month_cents: i64,
+    pub trend_pct: f64,
+    pub trend_direction: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GoalForecast {
+    pub goal_id: String,
+    pub name: String,
+    pub purpose: String,
+    pub institution: Option<String>,
+    pub color: String,
+    pub current_cents: i64,
+    pub target_cents: i64,
+    pub remaining_cents: i64,
+    pub progress_pct: f64,
+    pub avg_monthly_deposit_cents: i64,
+    pub estimated_months_to_goal: Option<i32>,
+    pub estimated_completion_label: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReportsSummary {
     pub first_month_label: String,
     pub current_month_label: String,
     pub start_balance_cents: i64,
     pub current_balance_cents: i64,
+    pub total_caixinhas_cents: i64,
+    pub caixinhas_deposits_month_cents: i64,
+    pub caixinhas_withdrawals_month_cents: i64,
+    pub total_wealth_cents: i64,
     pub total_growth_cents: i64,
     pub total_growth_pct: f64,
+    pub active_salary_monthly_cents: i64,
+    pub active_salaries_count: i64,
+    pub salary_commitment_pct: f64,
+    pub predicted_month_end_income_cents: i64,
+    pub predicted_month_end_expense_cents: i64,
+    pub predicted_month_end_balance_cents: i64,
+    pub avg_monthly_income_cents: i64,
+    pub avg_monthly_expense_cents: i64,
+    pub expense_trend_pct: f64,
     pub net_worth_history: Vec<NetWorthPoint>,
+    pub forecast_months: Vec<ForecastMonthPoint>,
+    pub category_forecasts: Vec<CategoryForecast>,
+    pub goal_forecasts: Vec<GoalForecast>,
     pub needs_cents: i64,
     pub wants_cents: i64,
     pub savings_cents: i64,

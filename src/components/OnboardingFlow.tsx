@@ -8,15 +8,26 @@ import {
   Sun,
   Moon,
   Contrast,
-  CheckCircle2,
+  Check,
 } from "lucide-react";
 import type { ThemeMode } from "../types";
 import { ClaudeAvatarPicker, ProfileAvatar } from "./ProfileAvatar";
 import { parseBRLToCents } from "../lib/format";
+import {
+  ACCENT_PALETTES,
+  type AppearanceSettings,
+  type GradientMode,
+  type LayoutDensity,
+  type MotionPreset,
+  type ParticleDensity,
+  type ScrollFeel,
+} from "../lib/appearance";
 
 interface OnboardingFlowProps {
   theme: ThemeMode;
   onChangeTheme: (t: ThemeMode) => void;
+  appearance: AppearanceSettings;
+  onChangeAppearance: (next: AppearanceSettings) => void;
   onFinish: (params: {
     name: string;
     color: string;
@@ -31,17 +42,23 @@ interface OnboardingFlowProps {
 export function OnboardingFlow({
   theme,
   onChangeTheme,
+  appearance,
+  onChangeAppearance,
   onFinish,
 }: OnboardingFlowProps) {
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState("");
   const [pattern, setPattern] = useState("starburst");
-  const [color, setColor] = useState("#6C63B8");
+  const [color, setColor] = useState("#3B82F6");
   const [initialStr, setInitialStr] = useState("");
   const [password, setPassword] = useState("");
   const [loadDemo, setLoadDemo] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const patch = (partial: Partial<AppearanceSettings>) => {
+    onChangeAppearance({ ...appearance, ...partial });
+  };
 
   const handleComplete = async (startTutorial: boolean) => {
     setError(null);
@@ -66,9 +83,9 @@ export function OnboardingFlow({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-6"
-      style={{ backgroundColor: "var(--fw-bg-canvas)" }}
+      style={{ backgroundColor: "transparent" }}
     >
-      <div className="w-full max-w-[780px]">
+      <div className="my-auto w-full max-w-[840px]">
         <AnimatePresence mode="wait">
           {step === 1 ? (
             <motion.div
@@ -77,132 +94,306 @@ export function OnboardingFlow({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
               transition={{ duration: 0.25 }}
-              className="fw-card flex flex-col items-center gap-6 p-10 text-center"
+              className="fw-card flex flex-col gap-6 p-8"
             >
-              <div
-                className="flex h-16 w-16 items-center justify-center rounded-2xl shadow-lg"
-                style={{ backgroundColor: "var(--fw-accent-primary)" }}
-              >
-                <TrendingUp
-                  size={34}
-                  strokeWidth={2.4}
-                  style={{ color: "var(--fw-text-on-accent)" }}
-                />
-              </div>
-
-              <div className="max-w-xl">
+              <div className="flex flex-col items-center text-center">
                 <div
-                  className="mb-2 text-[11px] font-bold tracking-widest uppercase"
+                  className="fw-accent-bg flex h-14 w-14 items-center justify-center rounded-2xl"
+                  style={{ boxShadow: "var(--fw-accent-glow-shadow)" }}
+                >
+                  <TrendingUp
+                    size={28}
+                    strokeWidth={2.4}
+                    style={{ color: "var(--fw-text-on-accent)" }}
+                  />
+                </div>
+                <div
+                  className="mt-3 text-[11px] font-bold tracking-widest uppercase"
                   style={{ color: "var(--fw-accent-primary)" }}
                 >
-                  BEM-VINDO AO FINWISE
+                  BEM-VINDO AO FINWISE · PASSO 1 DE 2
                 </div>
-                <h1 className="text-[32px] font-extrabold tracking-tight leading-tight">
-                  Clareza total sobre de onde vem e para onde vai o seu dinheiro.
+                <h1 className="mt-1 text-[28px] font-extrabold tracking-tight leading-tight">
+                  Personalize o visual do seu FinWise
                 </h1>
                 <p
-                  className="mt-3 text-[14px] leading-relaxed"
+                  className="mt-1.5 max-w-xl text-[13px]"
                   style={{ color: "var(--fw-text-secondary)" }}
                 >
-                  Organize seus ganhos, gastos do dia a dia, faturas de cartões, metas pessoais e acompanhe sua evolução do início ao fim de cada mês — com privacidade e perfis independentes para você ou sua família.
+                  Escolha seu tema, cores, espaçamento, partículas e estilo de rolagem — tudo pode
+                  ser alterado depois em Configurações.
                 </p>
               </div>
 
-              {/* 3 quick highlights */}
-              <div className="grid w-full grid-cols-1 gap-3 text-left sm:grid-cols-3">
-                {[
-                  {
-                    title: "Evolução Mensal",
-                    desc: "Veja exatamente com quanto começou o mês e quanto sobrou no fechamento.",
-                  },
-                  {
-                    title: "Faturas & Parcelas",
-                    desc: "Acompanhe limites, parcelas futuras e ícones automáticos dos seus serviços.",
-                  },
-                  {
-                    title: "Dicas Inteligentes",
-                    desc: "Receba sugestões automáticas de onde economizar e atingir suas metas.",
-                  },
-                ].map((item) => (
+              {/* All Appearance Options right in Welcome */}
+              <div className="flex flex-col gap-4">
+                {/* Base Theme */}
+                <div>
                   <div
-                    key={item.title}
-                    className="rounded-xl p-4"
-                    style={{
-                      backgroundColor: "var(--fw-bg-elevated)",
-                      border: "1px solid var(--fw-border-subtle)",
-                    }}
+                    className="mb-1.5 text-[10.5px] font-semibold tracking-wider uppercase"
+                    style={{ color: "var(--fw-text-muted)" }}
                   >
-                    <div className="flex items-center gap-1.5 text-[13px] font-bold">
-                      <CheckCircle2
-                        size={14}
-                        style={{ color: "var(--fw-accent-primary)" }}
-                      />
-                      <span>{item.title}</span>
-                    </div>
-                    <p
-                      className="mt-1 text-[11px] leading-relaxed"
-                      style={{ color: "var(--fw-text-secondary)" }}
-                    >
-                      {item.desc}
-                    </p>
+                    Tema Base
                   </div>
-                ))}
-              </div>
-
-              {/* Theme Picker */}
-              <div className="w-full max-w-md">
-                <div
-                  className="mb-2 text-[11px] font-semibold"
-                  style={{ color: "var(--fw-text-muted)" }}
-                >
-                  Escolha a aparência preferida
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {(
+                      [
+                        { id: "light" as ThemeMode, label: "Claro", icon: Sun },
+                        { id: "dark" as ThemeMode, label: "Escuro (Grafite)", icon: Moon },
+                        { id: "blackout" as ThemeMode, label: "Blackout (OLED)", icon: Contrast },
+                      ]
+                    ).map((t) => {
+                      const Icon = t.icon;
+                      const active = theme === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => onChangeTheme(t.id)}
+                          className="flex items-center justify-center gap-2 rounded-xl py-2.5 text-[12px] font-semibold transition-all cursor-pointer"
+                          style={{
+                            background: active
+                              ? "var(--fw-accent-gradient-soft)"
+                              : "var(--fw-bg-elevated)",
+                            border: active
+                              ? "1.5px solid var(--fw-accent-primary)"
+                              : "1px solid var(--fw-border-subtle)",
+                            color: active ? "var(--fw-accent-primary)" : "var(--fw-text-secondary)",
+                          }}
+                        >
+                          <Icon size={15} />
+                          <span>{t.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="grid grid-cols-3 gap-2.5">
-                  {(
-                    [
-                      { id: "light", label: "Light", icon: Sun },
-                      { id: "dark", label: "Dark", icon: Moon },
-                      { id: "blackout", label: "Blackout", icon: Contrast },
-                    ] as const
-                  ).map((t) => {
-                    const Icon = t.icon;
-                    const active = theme === t.id;
-                    return (
+
+                {/* Color Palettes */}
+                <div>
+                  <div
+                    className="mb-1.5 text-[10.5px] font-semibold tracking-wider uppercase"
+                    style={{ color: "var(--fw-text-muted)" }}
+                  >
+                    Paleta de Cores
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {ACCENT_PALETTES.map((pal) => {
+                      const active = appearance.palette === pal.id;
+                      return (
+                        <button
+                          key={pal.id}
+                          type="button"
+                          onClick={() => patch({ palette: pal.id })}
+                          className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-left transition-all cursor-pointer"
+                          style={{
+                            backgroundColor: active
+                              ? "var(--fw-accent-primary-soft)"
+                              : "var(--fw-bg-elevated)",
+                            border: active
+                              ? `1.5px solid ${pal.primary}`
+                              : "1px solid var(--fw-border-subtle)",
+                          }}
+                        >
+                          <span
+                            className="h-5 w-5 shrink-0 rounded-md"
+                            style={{
+                              background: `linear-gradient(135deg, ${pal.primary}, ${pal.secondary})`,
+                            }}
+                          />
+                          <span className="truncate text-[11px] font-semibold">{pal.name}</span>
+                          {active && (
+                            <Check size={12} className="ml-auto shrink-0" style={{ color: pal.primary }} />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Gradient + Density + Particles + Scroll */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <div
+                      className="mb-1.5 text-[10.5px] font-semibold tracking-wider uppercase"
+                      style={{ color: "var(--fw-text-muted)" }}
+                    >
+                      Gradiente
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: "subtle" as GradientMode, label: "Sutil" },
+                          { id: "vibrant" as GradientMode, label: "Vibrante" },
+                          { id: "solid" as GradientMode, label: "Sólido" },
+                        ]
+                      ).map((g) => (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => patch({ gradientMode: g.id })}
+                          className="rounded-lg py-2 text-[11.5px] font-semibold cursor-pointer"
+                          style={{
+                            background:
+                              appearance.gradientMode === g.id
+                                ? "var(--fw-accent-gradient-soft)"
+                                : "var(--fw-bg-elevated)",
+                            color:
+                              appearance.gradientMode === g.id
+                                ? "var(--fw-accent-primary)"
+                                : "var(--fw-text-secondary)",
+                            border:
+                              appearance.gradientMode === g.id
+                                ? "1px solid var(--fw-accent-primary)"
+                                : "1px solid var(--fw-border-subtle)",
+                          }}
+                        >
+                          {g.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div
+                      className="mb-1.5 text-[10.5px] font-semibold tracking-wider uppercase"
+                      style={{ color: "var(--fw-text-muted)" }}
+                    >
+                      Espaçamento
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: "compact" as LayoutDensity, label: "Compacto" },
+                          { id: "elegant" as LayoutDensity, label: "Elegante" },
+                          { id: "spacious" as LayoutDensity, label: "Espaçoso" },
+                        ]
+                      ).map((d) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => patch({ density: d.id })}
+                          className="rounded-lg py-2 text-[11.5px] font-semibold cursor-pointer"
+                          style={{
+                            background:
+                              appearance.density === d.id
+                                ? "var(--fw-accent-gradient-soft)"
+                                : "var(--fw-bg-elevated)",
+                            color:
+                              appearance.density === d.id
+                                ? "var(--fw-accent-primary)"
+                                : "var(--fw-text-secondary)",
+                            border:
+                              appearance.density === d.id
+                                ? "1px solid var(--fw-accent-primary)"
+                                : "1px solid var(--fw-border-subtle)",
+                          }}
+                        >
+                          {d.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div
+                      className="mb-1.5 text-[10.5px] font-semibold tracking-wider uppercase"
+                      style={{ color: "var(--fw-text-muted)" }}
+                    >
+                      Constelação no Fundo
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5">
                       <button
-                        key={t.id}
                         type="button"
-                        onClick={() => onChangeTheme(t.id)}
-                        className="flex items-center justify-center gap-2 rounded-xl py-2.5 text-[12px] font-semibold transition-all cursor-pointer"
+                        onClick={() => patch({ particlesEnabled: false })}
+                        className="rounded-lg py-2 text-[11px] font-semibold cursor-pointer"
                         style={{
-                          backgroundColor: active
+                          backgroundColor: !appearance.particlesEnabled
                             ? "var(--fw-accent-primary-soft)"
                             : "var(--fw-bg-elevated)",
-                          border: active
-                            ? "1.5px solid var(--fw-accent-primary)"
-                            : "1px solid var(--fw-border-subtle)",
-                          color: active
+                          color: !appearance.particlesEnabled
                             ? "var(--fw-accent-primary)"
                             : "var(--fw-text-secondary)",
+                          border: "1px solid var(--fw-border-subtle)",
                         }}
                       >
-                        <Icon size={15} />
-                        <span>{t.label}</span>
+                        Off
                       </button>
-                    );
-                  })}
+                      {(
+                        [
+                          { id: "subtle" as ParticleDensity, label: "Sutil" },
+                          { id: "medium" as ParticleDensity, label: "Médio" },
+                          { id: "intense" as ParticleDensity, label: "Intenso" },
+                        ]
+                      ).map((pd) => {
+                        const act = appearance.particlesEnabled && appearance.particleDensity === pd.id;
+                        return (
+                          <button
+                            key={pd.id}
+                            type="button"
+                            onClick={() => patch({ particlesEnabled: true, particleDensity: pd.id })}
+                            className="rounded-lg py-2 text-[11px] font-semibold cursor-pointer"
+                            style={{
+                              background: act
+                                ? "var(--fw-accent-gradient-soft)"
+                                : "var(--fw-bg-elevated)",
+                              color: act ? "var(--fw-accent-primary)" : "var(--fw-text-secondary)",
+                              border: act
+                                ? "1px solid var(--fw-accent-primary)"
+                                : "1px solid var(--fw-border-subtle)",
+                            }}
+                          >
+                            {pd.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div
+                      className="mb-1.5 text-[10.5px] font-semibold tracking-wider uppercase"
+                      style={{ color: "var(--fw-text-muted)" }}
+                    >
+                      Animações & Rolagem
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <select
+                        value={appearance.motionPreset}
+                        onChange={(e) => patch({ motionPreset: e.target.value as MotionPreset })}
+                        className="fw-input px-2.5 py-1.5 text-[11.5px]"
+                      >
+                        <option value="cinematic">Motion: Cinematográfico</option>
+                        <option value="fluid">Motion: Fluido</option>
+                        <option value="snappy">Motion: Ágil</option>
+                        <option value="reduced">Motion: Reduzido</option>
+                      </select>
+                      <select
+                        value={appearance.scrollFeel}
+                        onChange={(e) => patch({ scrollFeel: e.target.value as ScrollFeel })}
+                        className="fw-input px-2.5 py-1.5 text-[11.5px]"
+                      >
+                        <option value="apple">Rolagem: Elástico Suave</option>
+                        <option value="ultra">Rolagem: Ultra Fluida</option>
+                        <option value="native">Rolagem: Nativa</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <motion.button
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                type="button"
-                onClick={() => setStep(2)}
-                className="fw-btn-primary mt-2 flex items-center gap-2 px-7 py-3 text-[14px] cursor-pointer"
-              >
-                <span>Criar Meu Perfil</span>
-                <ArrowRight size={16} />
-              </motion.button>
+              <div className="flex justify-end pt-1">
+                <motion.button
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="fw-btn-primary flex items-center gap-2 px-7 py-2.5 text-[13.5px] cursor-pointer"
+                >
+                  <span>Próximo: Criar Meu Perfil</span>
+                  <ArrowRight size={16} />
+                </motion.button>
+              </div>
             </motion.div>
           ) : (
             <motion.div
@@ -234,7 +425,7 @@ export function OnboardingFlow({
                 </button>
               </div>
 
-              {/* Claude-style Avatar Picker */}
+              {/* Avatar Picker */}
               <div
                 className="rounded-2xl p-4"
                 style={{
@@ -311,7 +502,6 @@ export function OnboardingFlow({
                 </div>
               </div>
 
-              {/* Optional demo data toggle */}
               <label
                 className="flex items-center justify-between gap-3 rounded-xl px-4 py-3 cursor-pointer"
                 style={{
@@ -326,7 +516,7 @@ export function OnboardingFlow({
                       Começar com dados de demonstração (opcional)
                     </div>
                     <div className="text-[11px]" style={{ color: "var(--fw-text-muted)" }}>
-                      Preenche exemplos de receitas, faturas e assinaturas para explorar imediatamente
+                      Preenche exemplos de receitas, salário, caixinhas e faturas para explorar
                     </div>
                   </div>
                 </div>
@@ -334,7 +524,7 @@ export function OnboardingFlow({
                   type="checkbox"
                   checked={loadDemo}
                   onChange={(e) => setLoadDemo(e.target.checked)}
-                  className="h-4 w-4 accent-emerald-500 cursor-pointer"
+                  className="h-4 w-4 accent-blue-500 cursor-pointer"
                 />
               </label>
 

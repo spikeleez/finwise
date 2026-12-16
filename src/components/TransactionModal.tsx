@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   X,
@@ -10,6 +10,12 @@ import {
   Star,
   Calendar,
   Info,
+  Repeat,
+  Tag,
+  CheckCircle2,
+  Clock,
+  ChevronDown,
+  Check,
 } from "lucide-react";
 import type {
   Account,
@@ -48,6 +54,161 @@ interface TransactionModalProps {
   cards: CreditCard[];
   categories: Category[];
   onSubmit: (input: TransactionInput, editId?: string) => Promise<void>;
+}
+
+interface SelectOption {
+  value: string;
+  label: string;
+  group?: string;
+  dotColor?: string;
+}
+
+const SMOOTH_DRAWER_TRANSITION = {
+  duration: 0.2,
+  ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
+};
+
+function CustomSelect({
+  value,
+  options,
+  placeholder = "Selecione...",
+  onChange,
+}: {
+  value: string;
+  options: SelectOption[];
+  placeholder?: string;
+  onChange: (next: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const selected = options.find((o) => o.value === value);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  // Group options preserving order
+  const groups: { name: string | null; items: SelectOption[] }[] = [];
+  for (const opt of options) {
+    const gName = opt.group ?? null;
+    const last = groups[groups.length - 1];
+    if (last && last.name === gName) {
+      last.items.push(opt);
+    } else {
+      groups.push({ name: gName, items: [opt] });
+    }
+  }
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-[44px] w-full items-center justify-between gap-2.5 rounded-[11px] px-3.5 text-left text-[13px] font-medium transition-all cursor-pointer"
+        style={{
+          backgroundColor: "var(--fw-bg-elevated)",
+          border: open
+            ? "1px solid var(--fw-accent-primary)"
+            : "1px solid var(--fw-border-default)",
+          boxShadow: open ? "0 0 0 3px var(--fw-accent-ring)" : "none",
+          color: selected ? "var(--fw-text-primary)" : "var(--fw-text-muted)",
+        }}
+      >
+        <span className="flex min-w-0 items-center gap-2 truncate">
+          {selected?.dotColor && (
+            <span
+              className="h-2.5 w-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: selected.dotColor }}
+            />
+          )}
+          <span className="truncate">{selected?.label ?? placeholder}</span>
+        </span>
+        <ChevronDown
+          size={15}
+          className="shrink-0 transition-transform duration-150"
+          style={{
+            color: "var(--fw-text-muted)",
+            transform: open ? "rotate(180deg)" : "rotate(0deg)",
+          }}
+        />
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: 4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 2, scale: 0.98 }}
+            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+            className="absolute top-[48px] right-0 left-0 z-50 max-h-[220px] overflow-y-auto rounded-xl p-1.5 shadow-2xl"
+            style={{
+              backgroundColor: "var(--fw-bg-surface)",
+              border: "1px solid var(--fw-border-default)",
+              boxShadow: "var(--fw-shadow-modal)",
+            }}
+          >
+            {groups.map((grp, gIdx) => (
+              <div key={`${grp.name ?? "default"}-${gIdx}`} className={gIdx > 0 ? "mt-1.5" : ""}>
+                {grp.name && (
+                  <div
+                    className="px-2.5 py-1 text-[10px] font-semibold tracking-wider uppercase"
+                    style={{ color: "var(--fw-text-muted)" }}
+                  >
+                    {grp.name}
+                  </div>
+                )}
+                {grp.items.map((opt) => {
+                  const active = opt.value === value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        onChange(opt.value);
+                        setOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium transition-colors hover:brightness-115 cursor-pointer"
+                      style={{
+                        backgroundColor: active
+                          ? "var(--fw-accent-primary-soft)"
+                          : "transparent",
+                        color: active ? "var(--fw-accent-primary)" : "var(--fw-text-primary)",
+                      }}
+                    >
+                      <span className="flex min-w-0 items-center gap-2 truncate">
+                        {opt.dotColor && (
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: opt.dotColor }}
+                          />
+                        )}
+                        <span className="truncate">{opt.label}</span>
+                      </span>
+                      {active && <Check size={13} className="shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
 }
 
 function addMonthsLabel(dateIso: string, addMonths: number): string {
@@ -89,6 +250,11 @@ export function TransactionModal({
   const [isRecurring, setIsRecurring] = useState(false);
   const [notes, setNotes] = useState("");
   const [serviceIcon, setServiceIcon] = useState<string>("auto");
+
+  // Optional progressive drawers (Data & Status are always visible by default!)
+  const [showNotePanel, setShowNotePanel] = useState(false);
+  const [showBrandPicker, setShowBrandPicker] = useState(false);
+
   const [saving, setSaving] = useState(false);
   const [savingDefault, setSavingDefault] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +266,8 @@ export function TransactionModal({
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setShowBrandPicker(false);
+
     if (editingTx) {
       setTxType(
         editingTx.tx_type === "income" || editingTx.tx_type === "transfer"
@@ -108,9 +276,12 @@ export function TransactionModal({
       );
       const hasInst = Boolean(editingTx.installment_total && editingTx.installment_total > 1);
       setIsInstallment(hasInst);
-      setInstallments(editingTx.installment_total && editingTx.installment_total > 1 ? editingTx.installment_total : 2);
+      setInstallments(
+        editingTx.installment_total && editingTx.installment_total > 1
+          ? editingTx.installment_total
+          : 2
+      );
       setUpdateAllInstallments(false);
-      // When editing a single installment by default, show that installment's amount
       setAmountMode(hasInst ? "installment" : "total");
       setAmountStr((editingTx.amount_cents / 100).toFixed(2).replace(".", ","));
       setDescription(editingTx.description);
@@ -132,6 +303,7 @@ export function TransactionModal({
       setIsRecurring(editingTx.is_recurring);
       setNotes(editingTx.notes ?? "");
       setServiceIcon(editingTx.service_icon ?? "auto");
+      setShowNotePanel(Boolean(editingTx.notes));
     } else {
       setTxType("expense");
       setAmountStr("");
@@ -139,7 +311,6 @@ export function TransactionModal({
       setDescription("");
       setDate(todayISO());
 
-      // Respect explicit card first, then user's saved default payment preferences
       const prefCard =
         defaultCardId ??
         (paymentPreferences.default_card_id &&
@@ -156,10 +327,7 @@ export function TransactionModal({
         setPaymentSource(`card:${defaultCardId}`);
         setPaymentMethod("credit");
         setStatus("pending");
-      } else if (
-        paymentPreferences.default_payment_method === "credit" &&
-        prefCard
-      ) {
+      } else if (paymentPreferences.default_payment_method === "credit" && prefCard) {
         setPaymentSource(`card:${prefCard}`);
         setPaymentMethod("credit");
         setStatus("pending");
@@ -176,6 +344,7 @@ export function TransactionModal({
       setIsRecurring(false);
       setNotes("");
       setServiceIcon("auto");
+      setShowNotePanel(false);
     }
   }, [open, editingTx, defaultCardId, accounts, cards, paymentPreferences]);
 
@@ -191,7 +360,6 @@ export function TransactionModal({
   const effectiveInstallments =
     txType === "expense" && isInstallment ? Math.max(2, Math.min(48, installments)) : 1;
 
-  // Real total value vs per-installment value
   const totalPurchaseCents =
     effectiveInstallments > 1
       ? amountMode === "installment"
@@ -273,10 +441,6 @@ export function TransactionModal({
       return;
     }
 
-    // Amount sent to backend:
-    // - Creating (single or installment): always send totalPurchaseCents (backend divides by installments)
-    // - Editing with group rebuild (changing installment count or updating all installments): send totalPurchaseCents
-    // - Editing only this single installment (no count change, updateAllInstallments=false): send perInstallmentCents
     const amountToSend = !editingTx
       ? totalPurchaseCents
       : willRebuildGroup
@@ -313,6 +477,55 @@ export function TransactionModal({
     }
   };
 
+  const accentColor =
+    txType === "income"
+      ? "var(--fw-status-income)"
+      : txType === "expense"
+      ? "var(--fw-status-expense)"
+      : "var(--fw-status-info)";
+
+  const categoryOptions: SelectOption[] = filteredCats.map((c) => ({
+    value: c.id,
+    label: c.name,
+    dotColor: c.color,
+  }));
+
+  const targetAccountOptions: SelectOption[] = accounts.map((a) => ({
+    value: a.id,
+    label: a.name,
+  }));
+
+  const sourceOptions: SelectOption[] = [
+    ...accounts.map((a) => ({
+      value: `acc:${a.id}`,
+      label: a.name,
+      group: "Contas",
+    })),
+    ...(txType === "expense"
+      ? cards.map((c) => ({
+          value: `card:${c.id}`,
+          label: `${c.nickname}${c.last4 ? ` •• ${c.last4}` : ""}`,
+          group: "Cartões de Crédito",
+          dotColor: c.color,
+        }))
+      : []),
+  ];
+
+  const brandOptions: SelectOption[] = [
+    {
+      value: "auto",
+      label: autoDetectedBrand
+        ? `Automático (${KNOWN_BRANDS.find((b) => b.id === autoDetectedBrand)?.label ?? ""})`
+        : "Automático (Inteligente)",
+    },
+    { value: "none", label: "Sem ícone de marca" },
+    ...KNOWN_BRANDS.map((b) => ({
+      value: b.id,
+      label: b.label,
+      dotColor: b.bg,
+    })),
+  ];
+
   return (
     <AnimatePresence>
       {open && (
@@ -321,16 +534,20 @@ export function TransactionModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ backgroundColor: "rgba(0,0,0,0.65)", backdropFilter: "blur(5px)" }}
+          className="no-print fixed inset-0 z-50 flex items-center justify-center p-5"
+          style={{
+            backgroundColor: "rgba(0,0,0,0.66)",
+            backdropFilter: "blur(8px)",
+            WebkitBackdropFilter: "blur(8px)",
+          }}
           onClick={onClose}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 12 }}
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transition={{ type: "spring", stiffness: 420, damping: 32 }}
-            className="w-full max-w-[650px] max-h-[92vh] overflow-y-auto rounded-2xl p-6"
+            exit={{ opacity: 0, scale: 0.97, y: 8 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="w-full max-w-[610px] max-h-[92vh] overflow-y-auto rounded-[20px] px-7 py-6"
             style={{
               backgroundColor: "var(--fw-bg-surface)",
               border: "1px solid var(--fw-border-default)",
@@ -338,102 +555,72 @@ export function TransactionModal({
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-4 flex items-center justify-between">
+            {/* Header (Exact Figma Screen 14 Proportions) */}
+            <div className="mb-5 flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-[18px] font-bold">
-                  {editingTx ? "Personalizar & Detalhes do Lançamento" : "Novo Lançamento"}
-                </h2>
-                <p className="text-[12px]" style={{ color: "var(--fw-text-secondary)" }}>
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-[19px] font-bold tracking-tight leading-tight">
+                    {editingTx ? "Detalhes & Edição" : "Novo Lançamento"}
+                  </h2>
+                  {editingTx && <PaymentMethodBadge method={editingTx.payment_method} compact />}
+                </div>
+                <p className="mt-1 text-[12px]" style={{ color: "var(--fw-text-muted)" }}>
                   {editingTx
-                    ? "Veja informações completas, edite parcelas, selo de pagamento e notas"
-                    : "Registre entradas, despesas parceladas, selos (PIX, Crédito...) e marcas"}
+                    ? "Altere valor, marca, selo de pagamento ou parcelas"
+                    : "Rápido, direto e expansível apenas quando precisar"}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg p-1.5 cursor-pointer hover:opacity-80"
-                style={{ color: "var(--fw-text-muted)" }}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full opacity-75 transition-all hover:opacity-100 cursor-pointer"
+                style={{
+                  backgroundColor: "var(--fw-bg-elevated)",
+                  color: "var(--fw-text-secondary)",
+                }}
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             </div>
 
-            {/* Rich Info Summary Banner when editing/personalizing */}
+            {/* Editing Info Strip */}
             {editingTx && (
               <div
-                className="mb-4 rounded-xl p-3.5"
+                className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-2.5 text-[11.5px]"
                 style={{
                   backgroundColor: "var(--fw-bg-elevated)",
                   border: "1px solid var(--fw-border-subtle)",
                 }}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <BrandBadge
-                      serviceIcon={editingTx.service_icon}
-                      description={editingTx.description}
-                      fallbackColor={editingTx.category_color}
-                      size={36}
-                    />
-                    <div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-bold">
-                        <span>{editingTx.description}</span>
-                        <PaymentMethodBadge method={editingTx.payment_method} compact />
-                      </div>
-                      <div
-                        className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px]"
-                        style={{ color: "var(--fw-text-muted)" }}
-                      >
-                        <span className="inline-flex items-center gap-1">
-                          <Calendar size={11} /> {formatDateShort(editingTx.date)}
-                        </span>
-                        <span>· {editingTx.account_name}</span>
-                        {editingTx.created_at && (
-                          <span>· Criado em {editingTx.created_at.slice(0, 10)}</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {editingTx.installment_total && editingTx.installment_total > 1 && (
-                    <div className="text-right">
-                      <div
-                        className="text-[10px] font-semibold tracking-wider uppercase"
-                        style={{ color: "var(--fw-text-muted)" }}
-                      >
-                        Compra Parcelada ({editingTx.installment_number}/
-                        {editingTx.installment_total})
-                      </div>
-                      <div className="font-mono-num text-[13px] font-bold">
-                        Total real:{" "}
-                        <span style={{ color: "var(--fw-status-expense)" }}>
-                          {formatBRL(
-                            editingTx.installment_group_total_cents ??
-                              editingTx.amount_cents * editingTx.installment_total
-                          )}
-                        </span>
-                      </div>
-                      <div className="text-[10px]" style={{ color: "var(--fw-text-secondary)" }}>
-                        {editingTx.installment_group_paid_count ?? 0} paga(s) ·{" "}
-                        {Math.max(
-                          0,
-                          editingTx.installment_total -
-                            (editingTx.installment_group_paid_count ?? 0)
-                        )}{" "}
-                        restante(s)
-                      </div>
-                    </div>
-                  )}
+                <div style={{ color: "var(--fw-text-secondary)" }}>
+                  Criado em{" "}
+                  <strong className="font-mono-num" style={{ color: "var(--fw-text-primary)" }}>
+                    {editingTx.created_at?.slice(0, 10) || formatDateShort(editingTx.date)}
+                  </strong>{" "}
+                  · {editingTx.account_name}
                 </div>
+                {editingTx.installment_total && editingTx.installment_total > 1 && (
+                  <div className="font-mono-num font-semibold">
+                    Parcela {editingTx.installment_number}/{editingTx.installment_total} · Total real:{" "}
+                    <span style={{ color: "var(--fw-status-expense)" }}>
+                      {formatBRL(
+                        editingTx.installment_group_total_cents ??
+                          editingTx.amount_cents * editingTx.installment_total
+                      )}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
 
-            <form onSubmit={handleSave} className="flex flex-col gap-3.5">
-              {/* Type Switch */}
+            <form onSubmit={handleSave} className="flex flex-col gap-[18px]">
+              {/* 1. Segmented Type Switch */}
               <div
-                className="grid grid-cols-3 gap-1.5 rounded-lg p-1"
-                style={{ backgroundColor: "var(--fw-bg-elevated)" }}
+                className="grid grid-cols-3 gap-1.5 rounded-xl p-1"
+                style={{
+                  backgroundColor: "var(--fw-bg-elevated)",
+                  border: "1px solid var(--fw-border-subtle)",
+                }}
               >
                 {(
                   [
@@ -467,105 +654,39 @@ export function TransactionModal({
                       key={tab.id}
                       type="button"
                       onClick={() => setTxType(tab.id)}
-                      className="flex items-center justify-center gap-1.5 rounded-md py-2 text-[13px] font-semibold transition-colors cursor-pointer"
+                      className="flex items-center justify-center gap-1.5 rounded-[9px] py-2.5 text-[12.5px] font-semibold transition-all cursor-pointer"
                       style={{
                         backgroundColor: active ? tab.bg : "transparent",
-                        border: active ? `1px solid ${tab.fg}` : "1px solid transparent",
                         color: active ? tab.fg : "var(--fw-text-secondary)",
+                        border: active ? `1px solid ${tab.fg}` : "1px solid transparent",
                       }}
                     >
-                      <Icon size={15} />
+                      <Icon size={14} />
                       <span>{tab.label}</span>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Prominent Amount Box + Total vs Installment Mode Toggle */}
+              {/* 2. Hero Amount Card */}
               <div
-                className="rounded-xl px-4 py-3"
+                className="flex flex-col items-center rounded-2xl px-6 py-5"
                 style={{
-                  backgroundColor: "var(--fw-bg-elevated)",
+                  background:
+                    "linear-gradient(145deg, var(--fw-bg-elevated) 0%, var(--fw-accent-primary-soft) 100%)",
                   border: "1px solid var(--fw-border-default)",
                 }}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label
-                    className="block text-[10px] font-semibold tracking-wider"
-                    style={{ color: "var(--fw-text-muted)" }}
-                  >
-                    {effectiveInstallments > 1
-                      ? amountMode === "total"
-                        ? "VALOR TOTAL REAL DA COMPRA"
-                        : "VALOR DE CADA PARCELA"
-                      : "VALOR DO LANÇAMENTO"}
-                  </label>
-
-                  {txType === "expense" && isInstallment && (
-                    <div
-                      className="flex items-center gap-1 rounded-md p-0.5 text-[10px]"
-                      style={{ backgroundColor: "var(--fw-bg-surface)" }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (amountMode === "installment" && rawCents > 0) {
-                            setAmountStr(
-                              ((rawCents * effectiveInstallments) / 100)
-                                .toFixed(2)
-                                .replace(".", ",")
-                            );
-                          }
-                          setAmountMode("total");
-                        }}
-                        className="rounded px-2 py-0.5 font-semibold cursor-pointer"
-                        style={{
-                          backgroundColor:
-                            amountMode === "total"
-                              ? "var(--fw-accent-primary-soft)"
-                              : "transparent",
-                          color:
-                            amountMode === "total"
-                              ? "var(--fw-accent-primary)"
-                              : "var(--fw-text-muted)",
-                        }}
-                      >
-                        Valor total
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (amountMode === "total" && rawCents > 0) {
-                            setAmountStr(
-                              (Math.round(rawCents / effectiveInstallments) / 100)
-                                .toFixed(2)
-                                .replace(".", ",")
-                            );
-                          }
-                          setAmountMode("installment");
-                        }}
-                        className="rounded px-2 py-0.5 font-semibold cursor-pointer"
-                        style={{
-                          backgroundColor:
-                            amountMode === "installment"
-                              ? "var(--fw-accent-primary-soft)"
-                              : "transparent",
-                          color:
-                            amountMode === "installment"
-                              ? "var(--fw-accent-primary)"
-                              : "var(--fw-text-muted)",
-                        }}
-                      >
-                        Por parcela
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-1 flex items-center gap-2">
+                <span
+                  className="mb-1.5 text-[10.5px] font-semibold tracking-wider uppercase"
+                  style={{ color: "var(--fw-text-muted)" }}
+                >
+                  Valor do lançamento
+                </span>
+                <div className="inline-flex items-baseline justify-center gap-2.5">
                   <span
-                    className="font-mono-num text-[22px] font-bold"
-                    style={{ color: "var(--fw-text-secondary)" }}
+                    className="font-mono-num text-[24px] font-bold select-none"
+                    style={{ color: "var(--fw-text-muted)" }}
                   >
                     R$
                   </span>
@@ -576,59 +697,335 @@ export function TransactionModal({
                     value={amountStr}
                     onChange={(e) => setAmountStr(e.target.value)}
                     placeholder="0,00"
-                    className="font-mono-num w-full bg-transparent text-[28px] font-bold outline-none"
-                    style={{
-                      color:
+                    size={Math.max(4, Math.min(12, (amountStr || "0,00").length + 1))}
+                    className="font-mono-num max-w-[280px] bg-transparent text-left text-[40px] leading-none font-extrabold outline-none"
+                    style={{ color: accentColor }}
+                  />
+                </div>
+
+                {txType === "expense" && isInstallment && (
+                  <div className="mt-3 flex items-center gap-2 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (amountMode === "installment" && rawCents > 0) {
+                          setAmountStr(
+                            ((rawCents * effectiveInstallments) / 100).toFixed(2).replace(".", ",")
+                          );
+                        }
+                        setAmountMode("total");
+                      }}
+                      className="rounded-full px-3 py-1 font-semibold transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor:
+                          amountMode === "total"
+                            ? "var(--fw-accent-primary-soft)"
+                            : "var(--fw-bg-surface)",
+                        color:
+                          amountMode === "total"
+                            ? "var(--fw-accent-primary)"
+                            : "var(--fw-text-muted)",
+                        border:
+                          amountMode === "total"
+                            ? "1px solid var(--fw-accent-primary)"
+                            : "1px solid var(--fw-border-subtle)",
+                      }}
+                    >
+                      Valor total da compra
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (amountMode === "total" && rawCents > 0) {
+                          setAmountStr(
+                            (Math.round(rawCents / effectiveInstallments) / 100)
+                              .toFixed(2)
+                              .replace(".", ",")
+                          );
+                        }
+                        setAmountMode("installment");
+                      }}
+                      className="rounded-full px-3 py-1 font-semibold transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor:
+                          amountMode === "installment"
+                            ? "var(--fw-accent-primary-soft)"
+                            : "var(--fw-bg-surface)",
+                        color:
+                          amountMode === "installment"
+                            ? "var(--fw-accent-primary)"
+                            : "var(--fw-text-muted)",
+                        border:
+                          amountMode === "installment"
+                            ? "1px solid var(--fw-accent-primary)"
+                            : "1px solid var(--fw-border-subtle)",
+                      }}
+                    >
+                      Valor por parcela
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* 3. Description + Integrated Clickable Brand Icon */}
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    className="text-[12px] font-semibold"
+                    style={{ color: "var(--fw-text-secondary)" }}
+                  >
+                    Descrição
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowBrandPicker((v) => !v)}
+                    className="text-[11px] font-medium transition-opacity hover:opacity-80 cursor-pointer"
+                    style={{ color: "var(--fw-accent-primary)" }}
+                  >
+                    {showBrandPicker ? "Fechar seletor de marca" : "Clique no ícone para trocar a marca"}
+                  </button>
+                </div>
+                <div
+                  className="flex h-[52px] items-center gap-3 rounded-[12px] px-3 transition-all focus-within:ring-2"
+                  style={{
+                    backgroundColor: "var(--fw-bg-elevated)",
+                    border: "1px solid var(--fw-border-default)",
+                    ["--tw-ring-color" as string]: "var(--fw-accent-ring)",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setShowBrandPicker((v) => !v)}
+                    title="Clique para trocar ou escolher o ícone da marca manualmente"
+                    className="shrink-0 rounded-[9px] transition-transform hover:scale-105 cursor-pointer"
+                  >
+                    <BrandBadge
+                      serviceIcon={resolvedIcon}
+                      description={description}
+                      fallbackColor={
                         txType === "income"
-                          ? "var(--fw-status-income)"
+                          ? "#10B981"
                           : txType === "expense"
-                          ? "var(--fw-status-expense)"
-                          : "var(--fw-status-info)",
+                          ? "#F43F5E"
+                          : "#6366F1"
+                      }
+                      size={34}
+                    />
+                  </button>
+                  <input
+                    type="text"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Ex: Netflix, iFood, Mercado, Salário..."
+                    className="h-full min-w-0 flex-1 bg-transparent text-[14px] font-medium outline-none"
+                    style={{ color: "var(--fw-text-primary)" }}
+                  />
+                </div>
+
+                {/* Smooth Non-Spring Brand Picker Drawer */}
+                <AnimatePresence initial={false}>
+                  {showBrandPicker && (
+                    <motion.div
+                      key="brand-picker"
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={SMOOTH_DRAWER_TRANSITION}
+                      className="overflow-hidden"
+                    >
+                      <div
+                        className="mt-1 flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5"
+                        style={{
+                          backgroundColor: "var(--fw-bg-elevated)",
+                          border: "1px solid var(--fw-border-subtle)",
+                        }}
+                      >
+                        <span
+                          className="flex shrink-0 items-center gap-1.5 text-[11.5px] font-semibold"
+                          style={{ color: "var(--fw-text-secondary)" }}
+                        >
+                          <Tag size={12.5} /> Ícone da Marca
+                        </span>
+                        <div className="w-[240px]">
+                          <CustomSelect
+                            value={serviceIcon}
+                            options={brandOptions}
+                            onChange={(val) => {
+                              setServiceIcon(val);
+                              setShowBrandPicker(false);
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* 4. Category + Account/Card (Custom Sleek Dropdowns) */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label
+                    className="mb-1.5 block text-[12px] font-semibold"
+                    style={{ color: "var(--fw-text-secondary)" }}
+                  >
+                    {txType !== "transfer" ? "Categoria" : "Conta de Destino"}
+                  </label>
+                  {txType !== "transfer" ? (
+                    <CustomSelect
+                      value={categoryId}
+                      options={categoryOptions}
+                      onChange={setCategoryId}
+                    />
+                  ) : (
+                    <CustomSelect
+                      value={targetAccountId}
+                      options={targetAccountOptions}
+                      onChange={setTargetAccountId}
+                    />
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    className="mb-1.5 block text-[12px] font-semibold"
+                    style={{ color: "var(--fw-text-secondary)" }}
+                  >
+                    {txType === "expense" ? "Conta ou Cartão" : "Conta"}
+                  </label>
+                  <CustomSelect
+                    value={paymentSource}
+                    options={sourceOptions}
+                    onChange={(next) => {
+                      setPaymentSource(next);
+                      if (next.startsWith("card:")) {
+                        setPaymentMethod("credit");
+                        if (!editingTx) setStatus("pending");
+                      }
                     }}
                   />
                 </div>
               </div>
 
-              {/* Payment Method Seals (PIX, Crédito, Débito, Dinheiro, Boleto, Transferência) */}
-              <div>
-                <div className="mb-1.5 flex items-center justify-between gap-2">
+              {/* 5. Date & Status (Visible by Default!) */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
                   <label
-                    className="text-[11px] font-semibold"
+                    className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold"
                     style={{ color: "var(--fw-text-secondary)" }}
                   >
-                    Forma / Selo de Pagamento
+                    <Calendar size={12.5} style={{ color: "var(--fw-text-muted)" }} />
+                    <span>Data</span>
                   </label>
-                  {onSaveDefaultPayment && paymentMethod && (
-                    <button
-                      type="button"
-                      disabled={savingDefault || isCurrentMethodDefault}
-                      onClick={handleSetAsDefault}
-                      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-opacity cursor-pointer disabled:opacity-70"
-                      style={{
-                        backgroundColor: isCurrentMethodDefault
-                          ? "var(--fw-accent-primary-soft)"
-                          : "var(--fw-bg-elevated)",
-                        color: isCurrentMethodDefault
-                          ? "var(--fw-accent-primary)"
-                          : "var(--fw-text-muted)",
-                      }}
-                    >
-                      <Star
-                        size={10}
-                        fill={isCurrentMethodDefault ? "currentColor" : "none"}
-                      />
-                      <span>
-                        {isCurrentMethodDefault
-                          ? "Método padrão ativo"
-                          : savingDefault
-                          ? "Salvando..."
-                          : "Definir como padrão"}
-                      </span>
-                    </button>
-                  )}
+                  <input
+                    type="date"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="fw-input font-mono-num h-[44px] w-full px-3.5 text-[13px] font-medium"
+                  />
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
+                <div>
+                  <label
+                    className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold"
+                    style={{ color: "var(--fw-text-secondary)" }}
+                  >
+                    {status === "paid" ? (
+                      <CheckCircle2 size={12.5} style={{ color: "var(--fw-status-income)" }} />
+                    ) : (
+                      <Clock size={12.5} style={{ color: "var(--fw-status-warning)" }} />
+                    )}
+                    <span>Status</span>
+                  </label>
+                  <div
+                    className="grid h-[44px] grid-cols-2 gap-1 rounded-[11px] p-1"
+                    style={{
+                      backgroundColor: "var(--fw-bg-elevated)",
+                      border: "1px solid var(--fw-border-default)",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setStatus("paid")}
+                      className="flex items-center justify-center gap-1.5 rounded-[8px] text-[12px] font-semibold transition-all cursor-pointer"
+                      style={{
+                        backgroundColor:
+                          status === "paid" ? "var(--fw-status-income-bg)" : "transparent",
+                        color:
+                          status === "paid"
+                            ? "var(--fw-status-income)"
+                            : "var(--fw-text-secondary)",
+                        border:
+                          status === "paid"
+                            ? "1px solid var(--fw-status-income)"
+                            : "1px solid transparent",
+                      }}
+                    >
+                      <CheckCircle2 size={12.5} />
+                      <span>Pago</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStatus("pending")}
+                      className="flex items-center justify-center gap-1.5 rounded-[8px] text-[12px] font-semibold transition-all cursor-pointer"
+                      style={{
+                        backgroundColor:
+                          status === "pending" ? "var(--fw-status-warning-bg)" : "transparent",
+                        color:
+                          status === "pending"
+                            ? "var(--fw-status-warning)"
+                            : "var(--fw-text-secondary)",
+                        border:
+                          status === "pending"
+                            ? "1px solid var(--fw-status-warning)"
+                            : "1px solid transparent",
+                      }}
+                    >
+                      <Clock size={12.5} />
+                      <span>Pendente</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* 6. Payment Seals Row */}
+              <div>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span
+                    className="text-[12px] font-semibold"
+                    style={{ color: "var(--fw-text-secondary)" }}
+                  >
+                    Forma de Pagamento
+                  </span>
+                  {isCurrentMethodDefault ? (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold"
+                      style={{
+                        backgroundColor: "var(--fw-accent-primary-soft)",
+                        color: "var(--fw-accent-primary)",
+                        border: "1px solid var(--fw-accent-primary)",
+                      }}
+                    >
+                      <Star size={10} fill="currentColor" />
+                      <span>Padrão ativo</span>
+                    </span>
+                  ) : (
+                    onSaveDefaultPayment &&
+                    paymentMethod && (
+                      <button
+                        type="button"
+                        disabled={savingDefault}
+                        onClick={handleSetAsDefault}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold hover:underline cursor-pointer"
+                        style={{ color: "var(--fw-accent-primary)" }}
+                      >
+                        <Star size={10.5} />
+                        <span>{savingDefault ? "Salvando..." : "Usar como padrão"}</span>
+                      </button>
+                    )
+                  )}
+                </div>
+                <div className="grid grid-cols-6 gap-2">
                   {PAYMENT_METHODS.map((pm) => {
                     const active = paymentMethod === pm.id;
                     return (
@@ -649,7 +1046,7 @@ export function TransactionModal({
                             setPaymentSource(`acc:${accounts[0].id}`);
                           }
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-all cursor-pointer"
+                        className="inline-flex h-[36px] items-center justify-center gap-1.5 rounded-[10px] px-2 text-[11.5px] font-semibold transition-all cursor-pointer"
                         style={{
                           backgroundColor: active ? pm.bg : "var(--fw-bg-elevated)",
                           color: active ? pm.color : "var(--fw-text-secondary)",
@@ -660,234 +1057,124 @@ export function TransactionModal({
                       >
                         <PaymentMethodIcon
                           method={pm.id}
-                          size={12}
+                          size={12.5}
                           color={active ? pm.color : undefined}
                         />
-                        <span>{pm.shortLabel}</span>
+                        <span className="truncate">{pm.shortLabel}</span>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Description + Live Official Brand Preview */}
-              <div className="grid grid-cols-12 gap-3">
-                <div className="col-span-8">
-                  <label
-                    className="mb-1 block text-[11px] font-semibold"
-                    style={{ color: "var(--fw-text-secondary)" }}
-                  >
-                    Descrição (detecta marcas oficiais automaticamente)
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <BrandBadge
-                      serviceIcon={resolvedIcon}
-                      description={description}
-                      fallbackColor={
-                        txType === "income"
-                          ? "#10B981"
-                          : txType === "expense"
-                          ? "#F43F5E"
-                          : "#6366F1"
-                      }
-                      size={36}
-                    />
-                    <input
-                      type="text"
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      placeholder="Ex: Apple, Amazon, PlayStation, iFood, Netflix..."
-                      className="fw-input w-full px-3 py-2 text-[13px]"
-                    />
-                  </div>
-                </div>
+              {/* 7. Progressive Disclosure Optional Pills (Smooth non-glitching expand!) */}
+              <div className="flex flex-col gap-2">
+                <span className="text-[11px] font-medium" style={{ color: "var(--fw-text-muted)" }}>
+                  Opções adicionais (clique para expandir)
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {txType === "expense" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !isInstallment;
+                        setIsInstallment(next);
+                        if (!next && amountMode === "installment") setAmountMode("total");
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: isInstallment
+                          ? "var(--fw-status-info-bg)"
+                          : "var(--fw-bg-elevated)",
+                        color: isInstallment
+                          ? "var(--fw-status-info)"
+                          : "var(--fw-text-secondary)",
+                        border: isInstallment
+                          ? "1px solid var(--fw-status-info)"
+                          : "1px solid var(--fw-border-subtle)",
+                      }}
+                    >
+                      <Layers size={12.5} />
+                      <span>
+                        {isInstallment ? `Parcelado (${effectiveInstallments}x)` : "+ Parcelar"}
+                      </span>
+                    </button>
+                  )}
 
-                <div className="col-span-4">
-                  <label
-                    className="mb-1 block text-[11px] font-semibold"
-                    style={{ color: "var(--fw-text-secondary)" }}
-                  >
-                    Serviço / Marca
-                  </label>
-                  <select
-                    value={serviceIcon}
-                    onChange={(e) => setServiceIcon(e.target.value)}
-                    className="fw-input w-full px-2.5 py-2 text-[12px]"
-                  >
-                    <option value="auto">
-                      {autoDetectedBrand
-                        ? `Auto (${
-                            KNOWN_BRANDS.find((b) => b.id === autoDetectedBrand)?.label ?? ""
-                          })`
-                        : "Auto (Inteligente)"}
-                    </option>
-                    <option value="none">Nenhum ícone</option>
-                    {KNOWN_BRANDS.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Category + Account/Card */}
-              <div className="grid grid-cols-2 gap-3">
-                {txType !== "transfer" ? (
-                  <div>
-                    <label
-                      className="mb-1 block text-[11px] font-semibold"
-                      style={{ color: "var(--fw-text-secondary)" }}
-                    >
-                      Categoria
-                    </label>
-                    <select
-                      value={categoryId}
-                      onChange={(e) => setCategoryId(e.target.value)}
-                      className="fw-input w-full px-3 py-2 text-[13px]"
-                    >
-                      {filteredCats.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : (
-                  <div>
-                    <label
-                      className="mb-1 block text-[11px] font-semibold"
-                      style={{ color: "var(--fw-text-secondary)" }}
-                    >
-                      Conta de Destino
-                    </label>
-                    <select
-                      value={targetAccountId}
-                      onChange={(e) => setTargetAccountId(e.target.value)}
-                      className="fw-input w-full px-3 py-2 text-[13px]"
-                    >
-                      {accounts.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    className="mb-1 block text-[11px] font-semibold"
-                    style={{ color: "var(--fw-text-secondary)" }}
-                  >
-                    {txType === "expense" ? "Conta ou Cartão" : "Conta"}
-                  </label>
-                  <select
-                    value={paymentSource}
-                    onChange={(e) => {
-                      setPaymentSource(e.target.value);
-                      if (e.target.value.startsWith("card:")) {
-                        setPaymentMethod("credit");
-                        if (!editingTx) setStatus("pending");
-                      }
+                  <button
+                    type="button"
+                    onClick={() => setShowNotePanel((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer"
+                    style={{
+                      backgroundColor:
+                        showNotePanel || notes
+                          ? "var(--fw-accent-primary-soft)"
+                          : "var(--fw-bg-elevated)",
+                      color:
+                        showNotePanel || notes
+                          ? "var(--fw-accent-primary)"
+                          : "var(--fw-text-secondary)",
+                      border:
+                        showNotePanel || notes
+                          ? "1px solid var(--fw-accent-primary)"
+                          : "1px solid var(--fw-border-subtle)",
                     }}
-                    className="fw-input w-full px-3 py-2 text-[13px]"
                   >
-                    <optgroup label="Contas">
-                      {accounts.map((a) => (
-                        <option key={a.id} value={`acc:${a.id}`}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                    {txType === "expense" && cards.length > 0 && (
-                      <optgroup label="Cartões de Crédito">
-                        {cards.map((c) => (
-                          <option key={c.id} value={`card:${c.id}`}>
-                            {c.nickname}
-                            {c.last4 ? ` •• ${c.last4}` : ""}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                  </select>
+                    <StickyNote size={12.5} />
+                    <span>{notes ? "Nota ativa" : "+ Nota"}</span>
+                  </button>
+
+                  {txType === "expense" && (
+                    <button
+                      type="button"
+                      onClick={() => setIsRecurring((v) => !v)}
+                      className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: isRecurring
+                          ? "var(--fw-accent-primary-soft)"
+                          : "var(--fw-bg-elevated)",
+                        color: isRecurring
+                          ? "var(--fw-accent-primary)"
+                          : "var(--fw-text-secondary)",
+                        border: isRecurring
+                          ? "1px solid var(--fw-accent-primary)"
+                          : "1px solid var(--fw-border-subtle)",
+                      }}
+                    >
+                      <Repeat size={12.5} />
+                      <span>Recorrente</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
-              {/* Date + Status */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label
-                    className="mb-1 block text-[11px] font-semibold"
-                    style={{ color: "var(--fw-text-secondary)" }}
+              {/* Optional Installments Breakdown Drawer (Zero-Glitch Tween Wrapper) */}
+              <AnimatePresence initial={false}>
+                {txType === "expense" && isInstallment && (
+                  <motion.div
+                    key="installments-drawer"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={SMOOTH_DRAWER_TRANSITION}
+                    className="overflow-hidden"
                   >
-                    Data
-                  </label>
-                  <input
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="fw-input font-mono-num w-full px-3 py-2 text-[13px]"
-                  />
-                </div>
-                <div>
-                  <label
-                    className="mb-1 block text-[11px] font-semibold"
-                    style={{ color: "var(--fw-text-secondary)" }}
-                  >
-                    Status do Pagamento
-                  </label>
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as "paid" | "pending")}
-                    className="fw-input w-full px-3 py-2 text-[13px]"
-                  >
-                    <option value="paid">Pago / Recebido (entra no saldo agora)</option>
-                    <option value="pending">Pendente (aguardando pagamento)</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Enhanced Installment Panel (Available for BOTH Creating & Editing!) */}
-              {txType === "expense" && (
-                <div
-                  className="rounded-xl p-3.5"
-                  style={{
-                    backgroundColor: "var(--fw-bg-elevated)",
-                    border: isInstallment
-                      ? "1px solid var(--fw-status-info)"
-                      : "1px solid var(--fw-border-subtle)",
-                  }}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Layers
-                        size={15}
-                        style={{
-                          color: isInstallment
-                            ? "var(--fw-status-info)"
-                            : "var(--fw-text-muted)",
-                        }}
-                      />
-                      <div>
-                        <div className="text-[12px] font-semibold">
-                          {editingTx ? "Parcelamento desta compra" : "Parcelar compra"}
-                        </div>
-                        <div className="text-[10px]" style={{ color: "var(--fw-text-muted)" }}>
-                          Veja o valor real total e o valor de cada parcela antes de salvar
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {isInstallment && (
-                        <div className="flex items-center gap-1">
+                    <div
+                      className="flex flex-col gap-3 rounded-xl p-4"
+                      style={{
+                        backgroundColor: "var(--fw-bg-elevated)",
+                        border: "1px solid var(--fw-status-info)",
+                      }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[12px] font-bold">Número de parcelas</span>
+                        <div className="flex items-center gap-1.5">
                           {[2, 3, 6, 10, 12].map((n) => (
                             <button
                               key={n}
                               type="button"
                               onClick={() => setInstallments(n)}
-                              className="font-mono-num rounded px-2 py-0.5 text-[11px] font-semibold cursor-pointer"
+                              className="font-mono-num rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition-colors cursor-pointer"
                               style={{
                                 backgroundColor:
                                   installments === n
@@ -916,101 +1203,73 @@ export function TransactionModal({
                                 Math.max(2, Math.min(48, Number(e.target.value) || 2))
                               )
                             }
-                            className="fw-input font-mono-num ml-1 w-14 px-2 py-0.5 text-center text-[12px]"
+                            className="fw-input font-mono-num ml-1 h-7 w-14 px-2 text-center text-[12px]"
                           />
                         </div>
-                      )}
-                      <input
-                        type="checkbox"
-                        checked={isInstallment}
-                        onChange={(e) => {
-                          const next = e.target.checked;
-                          setIsInstallment(next);
-                          if (!next && amountMode === "installment" && rawCents > 0) {
-                            setAmountMode("total");
-                          }
-                        }}
-                        className="h-4 w-4 accent-emerald-500 cursor-pointer"
-                      />
-                    </div>
-                  </div>
+                      </div>
 
-                  {/* Live Breakdown: Real Total vs Per-Installment Value */}
-                  {isInstallment && (
-                    <div className="mt-3 flex flex-col gap-2.5">
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-3 gap-2.5">
                         <div
                           className="rounded-lg px-3 py-2"
-                          style={{
-                            backgroundColor: "var(--fw-bg-surface)",
-                            border: "1px solid var(--fw-border-subtle)",
-                          }}
+                          style={{ backgroundColor: "var(--fw-bg-surface)" }}
                         >
                           <div
-                            className="text-[9.5px] font-semibold tracking-wider uppercase"
+                            className="text-[10px] font-semibold"
                             style={{ color: "var(--fw-text-muted)" }}
                           >
-                            Valor Total Real
+                            TOTAL REAL
                           </div>
                           <div
-                            className="font-mono-num mt-0.5 text-[15px] font-bold"
+                            className="font-mono-num mt-0.5 text-[14px] font-bold"
                             style={{ color: "var(--fw-status-expense)" }}
                           >
                             {formatBRL(totalPurchaseCents)}
                           </div>
                         </div>
-
                         <div
                           className="rounded-lg px-3 py-2"
-                          style={{
-                            backgroundColor: "var(--fw-bg-surface)",
-                            border: "1px solid var(--fw-border-subtle)",
-                          }}
+                          style={{ backgroundColor: "var(--fw-bg-surface)" }}
                         >
                           <div
-                            className="text-[9.5px] font-semibold tracking-wider uppercase"
+                            className="text-[10px] font-semibold"
                             style={{ color: "var(--fw-text-muted)" }}
                           >
-                            Valor da Parcela ({effectiveInstallments}x)
+                            PARCELA ({effectiveInstallments}x)
                           </div>
                           <div
-                            className="font-mono-num mt-0.5 text-[15px] font-bold"
+                            className="font-mono-num mt-0.5 text-[14px] font-bold"
                             style={{ color: "var(--fw-status-info)" }}
                           >
                             {formatBRL(perInstallmentCents)}
                           </div>
                         </div>
-
                         <div
                           className="rounded-lg px-3 py-2"
-                          style={{
-                            backgroundColor: "var(--fw-bg-surface)",
-                            border: "1px solid var(--fw-border-subtle)",
-                          }}
+                          style={{ backgroundColor: "var(--fw-bg-surface)" }}
                         >
                           <div
-                            className="text-[9.5px] font-semibold tracking-wider uppercase"
+                            className="text-[10px] font-semibold"
                             style={{ color: "var(--fw-text-muted)" }}
                           >
-                            Período
+                            PERÍODO
                           </div>
-                          <div className="font-mono-num mt-0.5 text-[12px] font-semibold">
+                          <div className="font-mono-num mt-0.5 text-[11.5px] font-semibold">
                             {addMonthsLabel(date, 0)} →{" "}
                             {addMonthsLabel(date, effectiveInstallments - 1)}
                           </div>
                         </div>
                       </div>
 
-                      {/* Scope choice when editing an existing installment group */}
                       {editingTx && oldTotalInstallments > 1 && !installmentCountChanged && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-[11px]"
-                          style={{
-                            backgroundColor: "var(--fw-bg-surface)",
-                            border: "1px solid var(--fw-border-subtle)",
-                          }}
+                        <div
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-[11.5px]"
+                          style={{ backgroundColor: "var(--fw-bg-surface)" }}
                         >
-                          <span className="flex items-center gap-1.5 font-medium" style={{ color: "var(--fw-text-secondary)" }}>
-                            <Info size={12} /> Aplicar alterações em:
+                          <span
+                            className="flex items-center gap-1"
+                            style={{ color: "var(--fw-text-secondary)" }}
+                          >
+                            <Info size={12} /> Aplicar em:
                           </span>
                           <div className="flex items-center gap-3">
                             <label className="flex items-center gap-1.5 cursor-pointer">
@@ -1019,9 +1278,10 @@ export function TransactionModal({
                                 name="inst-scope"
                                 checked={!updateAllInstallments}
                                 onChange={() => setUpdateAllInstallments(false)}
-                                className="accent-emerald-500"
                               />
-                              <span>Apenas parcela {editingTx.installment_number}/{editingTx.installment_total}</span>
+                              <span>
+                                Parcela {editingTx.installment_number}/{editingTx.installment_total}
+                              </span>
                             </label>
                             <label className="flex items-center gap-1.5 cursor-pointer">
                               <input
@@ -1029,90 +1289,44 @@ export function TransactionModal({
                                 name="inst-scope"
                                 checked={updateAllInstallments}
                                 onChange={() => setUpdateAllInstallments(true)}
-                                className="accent-emerald-500"
                               />
-                              <span>Todas as {editingTx.installment_total} parcelas</span>
+                              <span>Todas as {editingTx.installment_total}</span>
                             </label>
                           </div>
                         </div>
                       )}
-
-                      {installmentCountChanged && (
-                        <div
-                          className="rounded-lg px-3 py-2 text-[11px]"
-                          style={{
-                            backgroundColor: "var(--fw-status-info-bg)",
-                            color: "var(--fw-status-info)",
-                          }}
-                        >
-                          As parcelas serão recalculadas automaticamente para{" "}
-                          <strong>
-                            {effectiveInstallments}x de {formatBRL(perInstallmentCents)}
-                          </strong>{" "}
-                          (total real {formatBRL(totalPurchaseCents)}), preservando as parcelas já
-                          pagas.
-                        </div>
-                      )}
                     </div>
-                  )}
-
-                  {editingTx && !isInstallment && oldTotalInstallments > 1 && (
-                    <div
-                      className="mt-2.5 rounded-lg px-3 py-2 text-[11px]"
-                      style={{
-                        backgroundColor: "var(--fw-status-warning-bg)",
-                        color: "var(--fw-status-warning)",
-                      }}
-                    >
-                      Ao desmarcar o parcelamento, o grupo de {oldTotalInstallments} parcelas será
-                      unificado em 1 lançamento à vista de{" "}
-                      <strong>{formatBRL(totalPurchaseCents)}</strong>.
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Notes + Recurring */}
-              <div className="grid grid-cols-12 items-end gap-3">
-                <div className={txType === "expense" ? "col-span-8" : "col-span-12"}>
-                  <label
-                    className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold"
-                    style={{ color: "var(--fw-text-secondary)" }}
-                  >
-                    <StickyNote size={12} />
-                    <span>Nota / Observação (incluída na busca)</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Ex: Comprado no PIX, dividido com amigos, pedido #482..."
-                    className="fw-input w-full px-3 py-2 text-[13px]"
-                  />
-                </div>
-
-                {txType === "expense" && (
-                  <div
-                    className="col-span-4 flex h-[38px] items-center justify-between rounded-lg px-3"
-                    style={{
-                      backgroundColor: "var(--fw-bg-elevated)",
-                      border: "1px solid var(--fw-border-subtle)",
-                    }}
-                  >
-                    <span className="text-[11px] font-semibold">Recorrente</span>
-                    <input
-                      type="checkbox"
-                      checked={isRecurring}
-                      onChange={(e) => setIsRecurring(e.target.checked)}
-                      className="h-4 w-4 accent-emerald-500 cursor-pointer"
-                    />
-                  </div>
+                  </motion.div>
                 )}
-              </div>
+              </AnimatePresence>
+
+              {/* Optional Note Drawer (Zero-Glitch Tween Wrapper) */}
+              <AnimatePresence initial={false}>
+                {showNotePanel && (
+                  <motion.div
+                    key="note-drawer"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={SMOOTH_DRAWER_TRANSITION}
+                    className="overflow-hidden"
+                  >
+                    <div className="pt-0.5">
+                      <input
+                        type="text"
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        placeholder="Nota ou observação (incluída na busca global)..."
+                        className="fw-input h-[44px] w-full px-3.5 text-[13px]"
+                      />
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {error && (
                 <div
-                  className="rounded-lg px-3 py-2 text-[12px] font-medium"
+                  className="rounded-xl px-3.5 py-2.5 text-[12px] font-medium"
                   style={{
                     backgroundColor: "var(--fw-status-expense-bg)",
                     color: "var(--fw-status-expense)",
@@ -1122,18 +1336,19 @@ export function TransactionModal({
                 </div>
               )}
 
-              <div className="mt-1 flex items-center justify-end gap-2.5">
+              {/* Footer Buttons */}
+              <div className="flex items-center justify-end gap-3 pt-1">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="fw-btn-secondary px-4 py-2 text-[13px] cursor-pointer"
+                  className="fw-btn-secondary h-[42px] rounded-[11px] px-5 text-[13px] cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="fw-btn-primary px-5 py-2 text-[13px] cursor-pointer disabled:opacity-60"
+                  className="fw-btn-primary h-[42px] rounded-[11px] px-6 text-[13px] cursor-pointer disabled:opacity-60"
                 >
                   {saving
                     ? "Salvando..."

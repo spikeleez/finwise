@@ -8,9 +8,11 @@ import type {
   CreditCard,
   DashboardSummary,
   Goal,
+  GoalMovement,
   PaymentPreferences,
   ProfileSummary,
   ReportsSummary,
+  Salary,
   StorageInfo,
   ThemeMode,
   TransactionFilter,
@@ -165,7 +167,7 @@ export const api = {
       accountId: params.accountId ?? null,
     }),
 
-  // Budgets & Goals
+  // Budgets & Goals (Caixinhas)
   getBudgetsAndGoals: (year: number, month: number) =>
     invoke<BudgetsAndGoalsView>("get_budgets_and_goals", { year, month }),
   createGoal: (params: {
@@ -174,6 +176,9 @@ export const api = {
     currentCents: number;
     deadline?: string | null;
     color?: string;
+    purpose?: string;
+    institution?: string | null;
+    notes?: string | null;
   }) =>
     invoke<Goal>("create_goal", {
       name: params.name,
@@ -181,10 +186,42 @@ export const api = {
       currentCents: params.currentCents,
       deadline: params.deadline ?? null,
       color: params.color ?? "#10B981",
+      purpose: params.purpose ?? "Objetivo",
+      institution: params.institution ?? null,
+      notes: params.notes ?? null,
     }),
-  contributeGoal: (id: string, deltaCents: number) =>
-    invoke<number>("contribute_goal", { id, deltaCents }),
+  contributeGoal: (id: string, deltaCents: number, note?: string | null) =>
+    invoke<number>("contribute_goal", { id, deltaCents, note: note ?? null }),
   deleteGoal: (id: string) => invoke<void>("delete_goal", { id }),
+  listGoalMovements: (goalId?: string | null, limit?: number) =>
+    invoke<GoalMovement[]>("list_goal_movements", {
+      goalId: goalId ?? null,
+      limit: limit ?? 25,
+    }),
+
+  // Salaries (Fixed Income)
+  listSalaries: () => invoke<Salary[]>("list_salaries"),
+  createSalary: (params: {
+    sourceName: string;
+    roleLabel?: string | null;
+    amountCents: number;
+    payDay: number;
+    accountId?: string | null;
+    notes?: string | null;
+  }) =>
+    invoke<Salary>("create_salary", {
+      sourceName: params.sourceName,
+      roleLabel: params.roleLabel ?? null,
+      amountCents: params.amountCents,
+      payDay: params.payDay,
+      accountId: params.accountId ?? null,
+      notes: params.notes ?? null,
+    }),
+  toggleSalaryActive: (id: string, isActive: boolean) =>
+    invoke<void>("toggle_salary_active", { id, isActive }),
+  deleteSalary: (id: string) => invoke<void>("delete_salary", { id }),
+  recordSalaryForMonth: (salaryId: string, year: number, month: number) =>
+    invoke<string>("record_salary_for_month", { salaryId, year, month }),
 
   // Reports & Exports
   getReportsSummary: (year: number, month: number) =>

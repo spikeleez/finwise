@@ -48,6 +48,7 @@ export function BudgetsView({
   const [goalTarget, setGoalTarget] = useState("");
   const [goalCurrent, setGoalCurrent] = useState("");
   const [customDepositId, setCustomDepositId] = useState<string | null>(null);
+  const [customDepositMode, setCustomDepositMode] = useState<"deposit" | "withdraw">("deposit");
   const [customDepositVal, setCustomDepositVal] = useState("");
 
   const [catName, setCatName] = useState("");
@@ -654,7 +655,17 @@ export function BudgetsView({
                     style={{ backgroundColor: "var(--fw-bg-elevated)" }}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[13px] font-semibold">{g.name}</span>
+                      <span className="text-[13px] font-semibold">
+                        {g.name}
+                        {g.institution ? (
+                          <span
+                            className="ml-1.5 text-[10.5px] font-normal"
+                            style={{ color: "var(--fw-text-muted)" }}
+                          >
+                            · {g.institution}
+                          </span>
+                        ) : null}
+                      </span>
                       <div className="flex items-center gap-2">
                         <span
                           className="font-mono-num text-[12px] font-bold"
@@ -676,9 +687,46 @@ export function BudgetsView({
                               type="button"
                               onClick={async () => {
                                 const cents = parseBRLToCents(customDepositVal);
-                                if (cents > 0) await onContributeGoal(g.id, cents);
+                                if (cents > 0) {
+                                  await onContributeGoal(
+                                    g.id,
+                                    customDepositMode === "deposit" ? cents : -cents
+                                  );
+                                }
                                 setCustomDepositId(null);
                                 setCustomDepositVal("");
+                              }}
+                              className="rounded px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
+                              style={{
+                                backgroundColor:
+                                  customDepositMode === "deposit"
+                                    ? "var(--fw-status-income-bg)"
+                                    : "var(--fw-status-warning-bg)",
+                                color:
+                                  customDepositMode === "deposit"
+                                    ? "var(--fw-status-income)"
+                                    : "var(--fw-status-warning)",
+                              }}
+                            >
+                              {customDepositMode === "deposit" ? "Guardar" : "Retirar"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setCustomDepositId(null)}
+                              className="rounded px-1.5 py-0.5 text-[10px] cursor-pointer"
+                              style={{ color: "var(--fw-text-muted)" }}
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCustomDepositId(g.id);
+                                setCustomDepositMode("deposit");
+                                setCustomDepositVal("100,00");
                               }}
                               className="rounded px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
                               style={{
@@ -686,24 +734,26 @@ export function BudgetsView({
                                 color: "var(--fw-status-income)",
                               }}
                             >
-                              OK
+                              + Guardar
                             </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCustomDepositId(g.id);
-                              setCustomDepositVal("100,00");
-                            }}
-                            className="rounded px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
-                            style={{
-                              backgroundColor: "var(--fw-status-income-bg)",
-                              color: "var(--fw-status-income)",
-                            }}
-                          >
-                            + Aportar
-                          </button>
+                            {g.current_cents > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCustomDepositId(g.id);
+                                  setCustomDepositMode("withdraw");
+                                  setCustomDepositVal("");
+                                }}
+                                className="rounded px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
+                                style={{
+                                  backgroundColor: "var(--fw-status-warning-bg)",
+                                  color: "var(--fw-status-warning)",
+                                }}
+                              >
+                                − Retirar
+                              </button>
+                            )}
+                          </>
                         )}
                         <button
                           type="button"

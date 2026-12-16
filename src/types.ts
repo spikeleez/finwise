@@ -4,6 +4,7 @@ export type NavTab =
   | "dashboard"
   | "transactions"
   | "cards"
+  | "wealth"
   | "budgets"
   | "reports"
   | "accounts"
@@ -196,6 +197,32 @@ export interface DashboardSummary {
   upcoming_items: UpcomingItem[];
 }
 
+export interface Salary {
+  id: string;
+  source_name: string;
+  role_label: string | null;
+  amount_cents: number;
+  pay_day: number;
+  account_id: string | null;
+  account_name: string;
+  is_active: boolean;
+  started_at: string;
+  ended_at: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface GoalMovement {
+  id: string;
+  goal_id: string;
+  goal_name: string;
+  kind: "deposit" | "withdraw" | string;
+  amount_cents: number;
+  date: string;
+  note: string | null;
+  created_at: string;
+}
+
 export interface Goal {
   id: string;
   name: string;
@@ -203,6 +230,10 @@ export interface Goal {
   current_cents: number;
   deadline: string | null;
   color: string;
+  purpose: string;
+  institution: string | null;
+  notes: string | null;
+  recent_movements: GoalMovement[];
 }
 
 export interface RecurringItem {
@@ -244,14 +275,72 @@ export interface IncomeSource {
   share_pct: number;
 }
 
+export interface ForecastMonthPoint {
+  year: number;
+  month: number;
+  label: string;
+  predicted_income_cents: number;
+  salary_income_cents: number;
+  extra_income_cents: number;
+  predicted_expense_cents: number;
+  scheduled_installments_cents: number;
+  recurring_expense_cents: number;
+  variable_expense_cents: number;
+  predicted_net_cents: number;
+  projected_balance_cents: number;
+  projected_total_wealth_cents: number;
+}
+
+export interface CategoryForecast {
+  category_id: string;
+  name: string;
+  color: string;
+  avg_monthly_cents: number;
+  current_month_cents: number;
+  predicted_next_month_cents: number;
+  trend_pct: number;
+  trend_direction: "up" | "down" | "stable" | string;
+}
+
+export interface GoalForecast {
+  goal_id: string;
+  name: string;
+  purpose: string;
+  institution: string | null;
+  color: string;
+  current_cents: number;
+  target_cents: number;
+  remaining_cents: number;
+  progress_pct: number;
+  avg_monthly_deposit_cents: number;
+  estimated_months_to_goal: number | null;
+  estimated_completion_label: string | null;
+}
+
 export interface ReportsSummary {
   first_month_label: string;
   current_month_label: string;
   start_balance_cents: number;
   current_balance_cents: number;
+  total_caixinhas_cents: number;
+  caixinhas_deposits_month_cents: number;
+  caixinhas_withdrawals_month_cents: number;
+  total_wealth_cents: number;
   total_growth_cents: number;
   total_growth_pct: number;
+  active_salary_monthly_cents: number;
+  active_salaries_count: number;
+  salary_commitment_pct: number;
+  predicted_month_end_income_cents: number;
+  predicted_month_end_expense_cents: number;
+  predicted_month_end_balance_cents: number;
+  avg_monthly_income_cents: number;
+  avg_monthly_expense_cents: number;
+  expense_trend_pct: number;
   net_worth_history: NetWorthPoint[];
+  forecast_months: ForecastMonthPoint[];
+  category_forecasts: CategoryForecast[];
+  goal_forecasts: GoalForecast[];
   needs_cents: number;
   wants_cents: number;
   savings_cents: number;

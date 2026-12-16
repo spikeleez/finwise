@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X, Trash2, Check, Plus, Lock, Unlock, Pencil } from "lucide-react";
 import type { ProfileSummary } from "../types";
@@ -7,6 +7,7 @@ import { ClaudeAvatarPicker, ProfileAvatar } from "./ProfileAvatar";
 
 interface ProfilesModalProps {
   open: boolean;
+  initialMode?: "list" | "create" | "edit";
   onClose: () => void;
   profiles: ProfileSummary[];
   onSwitch: (profileId: string, password?: string | null) => Promise<void>;
@@ -32,6 +33,7 @@ type ModalMode = "list" | "create" | "edit";
 
 export function ProfilesModal({
   open,
+  initialMode = "list",
   onClose,
   profiles,
   onSwitch,
@@ -86,6 +88,37 @@ export function ProfilesModal({
     setError(null);
     setMode("edit");
   };
+
+  useEffect(() => {
+    if (!open) return;
+    if (initialMode === "create") {
+      setEditingTarget(null);
+      setName("");
+      setPattern("starburst");
+      setColor("#3B82F6");
+      setInitialStr("");
+      setPassword("");
+      setRemovePassword(false);
+      setError(null);
+      setMode("create");
+    } else if (initialMode === "edit") {
+      const active = profiles.find((p) => p.is_active) ?? profiles[0] ?? null;
+      if (active) {
+        setEditingTarget(active);
+        setName(active.name);
+        setPattern(active.avatar_pattern || "starburst");
+        setColor(active.color || "#3B82F6");
+        setPassword("");
+        setRemovePassword(false);
+        setError(null);
+        setMode("edit");
+      } else {
+        setMode("list");
+      }
+    } else {
+      setMode("list");
+    }
+  }, [open, initialMode, profiles]);
 
   const startCreate = () => {
     setEditingTarget(null);

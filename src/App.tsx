@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api } from "./lib/api";
+import {
+  applyAppearanceToDom,
+  getMotionProfile,
+  loadAppearance,
+  saveAppearance,
+  type AppearanceSettings,
+} from "./lib/appearance";
 import { downloadTextFile } from "./lib/format";
 import { generateSmartInsights } from "./lib/insights";
 import type {
@@ -9,10 +18,12 @@ import type {
   CardInvoiceView,
   Category,
   DashboardSummary,
+  GoalMovement,
   NavTab,
   PaymentPreferences,
   ProfileSummary,
   ReportsSummary,
+  Salary,
   ThemeMode,
   TransactionView,
 } from "./types";
@@ -26,10 +37,15 @@ import { ProfileLockScreen } from "./components/ProfileLockScreen";
 import { PrintReport } from "./components/PrintReport";
 import { ToastStack, type ToastItem } from "./components/Toast";
 import { UpdateBanner } from "./components/UpdateBanner";
+import { AntigravityParticles } from "./components/AntigravityParticles";
+import { SmoothScrollContainer } from "./components/SmoothScrollContainer";
+import { ZoomHud } from "./components/ZoomHud";
 import { useAutoUpdater } from "./hooks/useAutoUpdater";
+import type { SettingsCategoryId } from "./lib/settingsSearch";
 import { DashboardView } from "./views/DashboardView";
 import { TransactionsView } from "./views/TransactionsView";
 import { CardsView } from "./views/CardsView";
+import { SalaryCaixinhasView } from "./views/SalaryCaixinhasView";
 import { BudgetsView } from "./views/BudgetsView";
 import { ReportsView } from "./views/ReportsView";
 import { AccountsSettingsView } from "./views/AccountsSettingsView";
@@ -39,7 +55,24 @@ export default function App() {
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [activeTab, setActiveTab] = useState<NavTab>("dashboard");
-  const [theme, setTheme] = useState<ThemeMode>("dark");
+  const [theme, setTheme] = useState<ThemeMode>("blackout");
+  const [appearance, setAppearance] = useState<AppearanceSettings>(() => loadAppearance());
+  const [settingsCategory, setSettingsCategory] = useState<SettingsCategoryId | "all">("all");
+  const [settingsSearch, setSettingsSearch] = useState("");
+  const [welcomeSeed] = useState(() => Math.floor(Math.random() * 10000));
+
+  // Zoom state (persisted, Ctrl+ / Ctrl- / Ctrl0)
+  const [zoomPercent, setZoomPercent] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem("finwise.zoom.v1"));
+      if (!Number.isNaN(saved) && saved >= 75 && saved <= 140) return saved;
+    } catch {
+      // ignore
+    }
+    return 100;
+  });
+  const [zoomFlash, setZoomFlash] = useState(false);
+  const zoomFlashTimer = useRef<number | null>(null);
 
   // Bootstrap & security gates
   const [bootstrapped, setBootstrapped] = useState(false);
@@ -57,6 +90,8 @@ export default function App() {
   const [cards, setCards] = useState<CardInvoiceView[]>([]);
   const [budgets, setBudgets] = useState<BudgetsAndGoalsView | null>(null);
   const [reports, setReports] = useState<ReportsSummary | null>(null);
+  const [salaries, setSalaries] = useState<Salary[]>([]);
+  const [goalMovements, setGoalMovements] = useState<GoalMovement[]>([]);
   const [paymentPrefs, setPaymentPrefs] = useState<PaymentPreferences>({
     default_payment_method: "pix",
     default_account_id: null,
@@ -72,6 +107,7 @@ export default function App() {
   const [editingTx, setEditingTx] = useState<TransactionView | null>(null);
   const [defaultCardId, setDefaultCardId] = useState<string | null>(null);
   const [profilesModalOpen, setProfilesModalOpen] = useState(false);
+  const [profilesModalMode, setProfilesModalMode] = useState<"list" | "create" | "edit">("list");
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const activeProfile = profiles.find((p) => p.is_active) ?? profiles[0] ?? null;
@@ -92,7 +128,57 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
-  }, [theme]);
+    applyAppearanceToDom(appearance, theme);
+  }, [theme, appearance]);
+
+  // Apply Zoom to native Tauri webview (with CSS fallback) & persist
+  useEffect(() => {
+    try {
+      localStorage.setItem("finwise.zoom.v1", String(zoomPercent));
+    } catch {
+      // ignore
+    }
+    const factor = zoomPercent / 100;
+    (async () => {
+      try {
+        await getCurrentWebview().setZoom(factor);
+      } catch {
+        // Fallback outside Tauri desktop runtime
+        (document.documentElement.style as unknown as { zoom?: string }).zoom = `${zoomPercent}%`;
+      }
+    })();
+  }, [zoomPercent]);
+
+  const triggerZoomHud = useCallback(() => {
+    setZoomFlash(true);
+    if (zoomFlashTimer.current !== null) window.clearTimeout(zoomFlashTimer.current);
+    zoomFlashTimer.current = window.setTimeout(() => setZoomFlash(false), 2400);
+  }, []);
+
+  const handleZoomIn = useCallback(() => {
+    setZoomPercent((prev) => Math.min(140, prev + 5));
+    triggerZoomHud();
+  }, [triggerZoomHud]);
+
+  const handleZoomOut = useCallback(() => {
+    setZoomPercent((prev) => Math.max(75, prev - 5));
+    triggerZoomHud();
+  }, [triggerZoomHud]);
+
+  const handleZoomReset = useCallback(() => {
+    setZoomPercent(100);
+    triggerZoomHud();
+  }, [triggerZoomHud]);
+
+  const handleAppearanceChange = (next: AppearanceSettings) => {
+    setAppearance(next);
+    saveAppearance(next);
+  };
+
+  const motionProfile = useMemo(
+    () => getMotionProfile(appearance.motionPreset),
+    [appearance.motionPreset]
+  );
 
   // Initial bootstrap (theme, onboarding check, lock screen check)
   useEffect(() => {
@@ -115,7 +201,7 @@ export default function App() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [profs, accs, cats, dash, crds, buds, reps, prefs] = await Promise.all([
+      const [profs, accs, cats, dash, crds, buds, reps, prefs, sals, gmovs] = await Promise.all([
         api.listProfiles(),
         api.listAccounts(),
         api.listCategories(),
@@ -124,6 +210,8 @@ export default function App() {
         api.getBudgetsAndGoals(year, month),
         api.getReportsSummary(year, month),
         api.getPaymentPreferences(),
+        api.listSalaries(),
+        api.listGoalMovements(null, 25),
       ]);
       setProfiles(profs);
       setAccounts(accs);
@@ -133,6 +221,8 @@ export default function App() {
       setBudgets(buds);
       setReports(reps);
       setPaymentPrefs(prefs);
+      setSalaries(sals);
+      setGoalMovements(gmovs);
     } catch (err) {
       pushToast("error", `Erro ao carregar dados: ${String(err)}`);
     }
@@ -166,9 +256,27 @@ export default function App() {
     }
   }, [bootstrapped, loadTransactions]);
 
-  // Global keyboard shortcuts
+  // Global keyboard shortcuts (including Ctrl + / Ctrl - / Ctrl 0 zoom)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key === "+" || e.key === "=" || e.code === "NumpadAdd") {
+          e.preventDefault();
+          handleZoomIn();
+          return;
+        }
+        if (e.key === "-" || e.key === "_" || e.code === "NumpadSubtract") {
+          e.preventDefault();
+          handleZoomOut();
+          return;
+        }
+        if (e.key === "0" || e.code === "Numpad0") {
+          e.preventDefault();
+          handleZoomReset();
+          return;
+        }
+      }
+
       if (showOnboarding || isLocked) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") {
         e.preventDefault();
@@ -185,7 +293,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showOnboarding, isLocked]);
+  }, [showOnboarding, isLocked, handleZoomIn, handleZoomOut, handleZoomReset]);
 
   const shiftMonth = (delta: number) => {
     const total = year * 12 + (month - 1) + delta;
@@ -193,8 +301,63 @@ export default function App() {
     setMonth(((total % 12) + 12) % 12 + 1);
   };
 
-  const handleThemeChange = async (next: ThemeMode) => {
-    setTheme(next);
+  const handleThemeChange = async (next: ThemeMode, origin?: { x: number; y: number }) => {
+    if (next === theme) return;
+
+    const applyNext = () => {
+      flushSync(() => {
+        setTheme(next);
+      });
+      document.documentElement.setAttribute("data-theme", next);
+      applyAppearanceToDom(appearance, next);
+    };
+
+    const docWithVT = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+
+    if (
+      typeof docWithVT.startViewTransition === "function" &&
+      appearance.motionPreset !== "reduced"
+    ) {
+      const x = origin?.x ?? window.innerWidth / 2;
+      const y = origin?.y ?? window.innerHeight / 2;
+      const maxRadius = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y)
+      );
+
+      const transition = docWithVT.startViewTransition(() => {
+        applyNext();
+      });
+
+      transition.ready
+        .then(() => {
+          document.documentElement.animate(
+            {
+              clipPath: [
+                `circle(0px at ${x}px ${y}px)`,
+                `circle(${maxRadius}px at ${x}px ${y}px)`,
+              ],
+            },
+            {
+              duration: 460,
+              easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+              pseudoElement: "::view-transition-new(root)",
+            }
+          );
+        })
+        .catch(() => {
+          // ignore animation abort
+        });
+    } else {
+      document.documentElement.classList.add("fw-theme-transitioning");
+      setTheme(next);
+      window.setTimeout(() => {
+        document.documentElement.classList.remove("fw-theme-transitioning");
+      }, 420);
+    }
+
     try {
       await api.setTheme(next);
     } catch {
@@ -276,13 +439,24 @@ export default function App() {
     );
   }
 
-  // First-time Welcome + Profile Creator
+  // First-time Welcome + Full Appearance + Profile Creator
   if (showOnboarding) {
     return (
-      <OnboardingFlow
-        theme={theme}
-        onChangeTheme={handleThemeChange}
-        onFinish={async (params) => {
+      <>
+        <div className="fw-ambient-layer no-print pointer-events-none fixed inset-0 z-0" />
+        <AntigravityParticles
+          enabled={appearance.particlesEnabled}
+          density={appearance.particleDensity}
+          cursorReact={appearance.particleCursorReact}
+          palette={appearance.palette}
+          theme={theme}
+        />
+        <OnboardingFlow
+          theme={theme}
+          onChangeTheme={handleThemeChange}
+          appearance={appearance}
+          onChangeAppearance={handleAppearanceChange}
+          onFinish={async (params) => {
           const current = activeProfile;
           if (current) {
             await api.updateProfile({
@@ -314,6 +488,7 @@ export default function App() {
           }
         }}
       />
+      </>
     );
   }
 
@@ -340,49 +515,93 @@ export default function App() {
   }
 
   return (
-    <>
-      <div className="no-print flex h-screen w-screen flex-col overflow-hidden">
+    <MotionConfig
+      reducedMotion={appearance.motionPreset === "reduced" ? "always" : "never"}
+      transition={motionProfile.spring}
+    >
+      {/* Ambient Gradient Aura + Interactive Antigravity Particles Layer */}
+      <div className="fw-ambient-layer no-print pointer-events-none fixed inset-0 z-0" />
+      <AntigravityParticles
+        enabled={appearance.particlesEnabled}
+        density={appearance.particleDensity}
+        cursorReact={appearance.particleCursorReact}
+        palette={appearance.palette}
+        theme={theme}
+      />
+
+      <div className="no-print relative z-10 flex h-screen w-screen flex-col overflow-hidden">
         <Topbar
-          profileName={activeProfile?.name ?? "Meu Perfil"}
+          activeProfile={activeProfile}
+          profiles={profiles}
           year={year}
           month={month}
           onShiftMonth={shiftMonth}
-          theme={theme}
-          onChangeTheme={handleThemeChange}
+          onSwitchProfile={async (pid, pw) => {
+            await api.switchProfile(pid, pw);
+            await refreshEverything();
+            pushToast("info", "Perfil alternado!");
+          }}
+          onOpenProfiles={(mode = "list") => {
+            setProfilesModalMode(mode);
+            setProfilesModalOpen(true);
+          }}
           globalSearch={search}
           onGlobalSearchChange={setSearch}
           onSearchSubmit={() => setActiveTab("transactions")}
-          onPrint={handlePrint}
+          onJumpToSetting={(cat, q) => {
+            setSettingsCategory(cat);
+            setSettingsSearch(q);
+            setActiveTab("settings");
+          }}
         />
 
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <Sidebar
             activeTab={activeTab}
-            onSelectTab={setActiveTab}
-            activeProfile={activeProfile}
-            profileCount={profiles.length}
+            onSelectTab={(tab) => {
+              if (tab === "settings") {
+                setSettingsCategory("all");
+                setSettingsSearch("");
+              }
+              setActiveTab(tab);
+            }}
+            theme={theme}
+            onChangeTheme={handleThemeChange}
+            onPrint={handlePrint}
             onOpenNewTx={() => openNewTx(null)}
-            onOpenProfiles={() => setProfilesModalOpen(true)}
-            onOpenTutorial={startTutorial}
           />
 
-          <main className="min-w-0 flex-1 overflow-y-auto px-7 py-6">
+          <SmoothScrollContainer
+            scrollFeel={appearance.scrollFeel}
+            showProgressBar={appearance.scrollProgressBar}
+            scrollKey={`${activeTab}-${activeProfile?.id ?? "init"}`}
+          >
             <AnimatePresence mode="wait">
               <motion.div
                 key={`${activeTab}-${activeProfile?.id ?? "init"}`}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.16, ease: "easeOut" }}
+                initial={{
+                  opacity: 0,
+                  y: motionProfile.pageY,
+                  filter: motionProfile.pageBlur ? "blur(5px)" : "blur(0px)",
+                }}
+                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                exit={{
+                  opacity: 0,
+                  y: -Math.round(motionProfile.pageY * 0.5),
+                  filter: motionProfile.pageBlur ? "blur(3px)" : "blur(0px)",
+                }}
+                transition={{ duration: motionProfile.pageDuration, ease: motionProfile.ease }}
               >
                 {activeTab === "dashboard" && (
                   <DashboardView
+                    profileName={activeProfile?.name ?? "Meu Perfil"}
+                    totalCaixinhasCents={reports?.total_caixinhas_cents ?? 0}
+                    welcomeSeed={welcomeSeed}
                     summary={dashboard}
                     insights={smartInsights}
                     year={year}
                     month={month}
                     onExportCsv={handleExportCsv}
-                    onPrint={handlePrint}
                     onOpenNewTx={() => openNewTx(null)}
                     onEditTx={(tx) => {
                       setEditingTx(tx);
@@ -448,7 +667,6 @@ export default function App() {
                     }}
                     onOpenNewTx={() => openNewTx(null)}
                     onExportCsv={handleExportCsv}
-                    onPrint={handlePrint}
                   />
                 )}
 
@@ -491,6 +709,93 @@ export default function App() {
                       setEditingTx(tx);
                       setDefaultCardId(null);
                       setTxModalOpen(true);
+                    }}
+                  />
+                )}
+
+                {activeTab === "wealth" && (
+                  <SalaryCaixinhasView
+                    salaries={salaries}
+                    goals={budgets?.goals ?? []}
+                    goalMovements={goalMovements}
+                    accounts={accounts}
+                    year={year}
+                    month={month}
+                    onCreateSalary={async (params) => {
+                      try {
+                        await api.createSalary(params);
+                        await refreshEverything();
+                        pushToast(
+                          "success",
+                          `Salário de "${params.sourceName}" salvo e incluído nas previsões!`
+                        );
+                      } catch (err) {
+                        pushToast("error", String(err));
+                      }
+                    }}
+                    onToggleSalaryActive={async (id, isActive) => {
+                      try {
+                        await api.toggleSalaryActive(id, isActive);
+                        await refreshEverything();
+                        pushToast(
+                          "info",
+                          isActive
+                            ? "Salário reativado nas projeções futuras!"
+                            : "Salário encerrado — previsões recalculadas!"
+                        );
+                      } catch (err) {
+                        pushToast("error", String(err));
+                      }
+                    }}
+                    onDeleteSalary={async (id) => {
+                      try {
+                        await api.deleteSalary(id);
+                        await refreshEverything();
+                        pushToast("success", "Salário removido e relatórios atualizados.");
+                      } catch (err) {
+                        pushToast("error", String(err));
+                      }
+                    }}
+                    onRecordSalaryForMonth={async (salaryId) => {
+                      try {
+                        await api.recordSalaryForMonth(salaryId, year, month);
+                        await refreshEverything();
+                        pushToast("success", "Salário lançado nas receitas deste mês!");
+                      } catch (err) {
+                        pushToast("error", String(err));
+                      }
+                    }}
+                    onCreateGoal={async (params) => {
+                      try {
+                        await api.createGoal(params);
+                        await refreshEverything();
+                        pushToast("success", `Caixinha "${params.name}" criada!`);
+                      } catch (err) {
+                        pushToast("error", String(err));
+                      }
+                    }}
+                    onContributeGoal={async (id, delta, note) => {
+                      try {
+                        await api.contributeGoal(id, delta, note);
+                        await refreshEverything();
+                        pushToast(
+                          "success",
+                          delta > 0
+                            ? "Valor guardado na caixinha — patrimônio atualizado!"
+                            : "Valor retirado da caixinha — patrimônio atualizado!"
+                        );
+                      } catch (err) {
+                        pushToast("error", String(err));
+                      }
+                    }}
+                    onDeleteGoal={async (id) => {
+                      try {
+                        await api.deleteGoal(id);
+                        await refreshEverything();
+                        pushToast("success", "Caixinha removida e relatórios atualizados.");
+                      } catch (err) {
+                        pushToast("error", String(err));
+                      }
                     }}
                   />
                 )}
@@ -560,7 +865,7 @@ export default function App() {
                     reports={reports}
                     onExportJson={handleExportJson}
                     onExportCsv={handleExportCsv}
-                    onPrint={handlePrint}
+                    onGoWealth={() => setActiveTab("wealth")}
                   />
                 )}
 
@@ -571,11 +876,17 @@ export default function App() {
                     cards={cards.map((c) => c.card)}
                     profileName={activeProfile?.name ?? "Meu Perfil"}
                     profileCount={profiles.length}
-                    theme={theme}
+                    appearance={appearance}
+                    onChangeAppearance={handleAppearanceChange}
+                    zoomPercent={zoomPercent}
+                    onZoomIn={handleZoomIn}
+                    onZoomOut={handleZoomOut}
+                    onZoomReset={handleZoomReset}
+                    initialSettingsCategory={settingsCategory}
+                    initialSettingsSearch={settingsSearch}
                     paymentPreferences={paymentPrefs}
                     onSavePaymentPreferences={handleSavePaymentPreferences}
                     updater={updater}
-                    onChangeTheme={handleThemeChange}
                     onCreateAccount={async (params) => {
                       try {
                         await api.createAccount(params);
@@ -594,9 +905,11 @@ export default function App() {
                         pushToast("error", String(err));
                       }
                     }}
-                    onOpenProfiles={() => setProfilesModalOpen(true)}
+                    onOpenProfiles={() => {
+                      setProfilesModalMode("list");
+                      setProfilesModalOpen(true);
+                    }}
                     onOpenTutorial={startTutorial}
-                    onPrint={handlePrint}
                     onExportJson={handleExportJson}
                     onImportJson={async (jsonStr) => {
                       try {
@@ -624,7 +937,7 @@ export default function App() {
                 )}
               </motion.div>
             </AnimatePresence>
-          </main>
+          </SmoothScrollContainer>
         </div>
 
         {/* Modals & Guided Tutorial */}
@@ -661,6 +974,7 @@ export default function App() {
 
         <ProfilesModal
           open={profilesModalOpen}
+          initialMode={profilesModalMode}
           onClose={() => setProfilesModalOpen(false)}
           profiles={profiles}
           onSwitch={async (pid, pw) => {
@@ -708,6 +1022,14 @@ export default function App() {
         />
 
         <UpdateBanner updater={updater} />
+
+        <ZoomHud
+          zoomPercent={zoomPercent}
+          visible={zoomPercent !== 100 || zoomFlash}
+          onZoomIn={handleZoomIn}
+          onZoomOut={handleZoomOut}
+          onReset={handleZoomReset}
+        />
       </div>
 
       {/* Dedicated A4 Print Sheet (only visible when printing / saving PDF) */}
@@ -718,6 +1040,6 @@ export default function App() {
         dashboard={dashboard}
         transactions={transactions}
       />
-    </>
+    </MotionConfig>
   );
 }

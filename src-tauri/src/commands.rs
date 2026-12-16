@@ -4,10 +4,11 @@ use crate::db::{
     slugify_filename, verify_password, AppState,
 };
 use crate::models::{
-    Account, AppBootstrap, BudgetsAndGoalsView, CardInvoiceView, Category, CategorySpend,
-    CreditCard, DashboardSummary, FutureInvoiceProjection, Goal, IncomeSource, MonthFlowPoint,
-    NetWorthPoint, PaymentPreferences, ProfileRecord, ProfileSummary, RecurringItem, ReportsSummary,
-    StorageInfo, TransactionFilter, TransactionInput, TransactionView, UpcomingItem,
+    Account, AppBootstrap, BudgetsAndGoalsView, CardInvoiceView, Category, CategoryForecast,
+    CategorySpend, CreditCard, DashboardSummary, ForecastMonthPoint, FutureInvoiceProjection, Goal,
+    GoalForecast, GoalMovement, IncomeSource, MonthFlowPoint, NetWorthPoint, PaymentPreferences,
+    ProfileRecord, ProfileSummary, RecurringItem, ReportsSummary, Salary, StorageInfo,
+    TransactionFilter, TransactionInput, TransactionView, UpcomingItem,
 };
 use chrono::{Datelike, Local, NaiveDate};
 use rusqlite::{params, Connection};
@@ -1562,22 +1563,64 @@ pub fn get_budgets_and_goals(
     }
 
     let mut g_stmt = conn
-        .prepare("SELECT id, name, target_cents, current_cents, deadline, color FROM goals ORDER BY created_at ASC")
+        .prepare("SELECT id, name, target_cents, current_cents, deadline, color, COALESCE(purpose, 'Objetivo'), institution, notes FROM goals ORDER BY created_at ASC")
         .map_err(|e| e.to_string())?;
-    let goals = g_stmt
+    let raw_goals = g_stmt
         .query_map([], |r| {
-            Ok(Goal {
-                id: r.get(0)?,
-                name: r.get(1)?,
-                target_cents: r.get(2)?,
-                current_cents: r.get(3)?,
-                deadline: r.get(4)?,
-                color: r.get(5)?,
-            })
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, Option<String>>(4)?,
+                r.get::<_, String>(5)?,
+                r.get::<_, String>(6)?,
+                r.get::<_, Option<String>>(7)?,
+                r.get::<_, Option<String>>(8)?,
+            ))
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
+
+    let mut goals = Vec::with_capacity(raw_goals.len());
+    for (id, name, target_cents, current_cents, deadline, color, purpose, institution, notes) in raw_goals {
+        let mut m_stmt = conn
+            .prepare(
+                "SELECT id, goal_id, kind, amount_cents, date, note, created_at
+                 FROM goal_movements WHERE goal_id = ?1 ORDER BY date DESC, created_at DESC LIMIT 8",
+            )
+            .map_err(|e| e.to_string())?;
+        let recent_movements = m_stmt
+            .query_map(params![&id], |r| {
+                Ok(GoalMovement {
+                    id: r.get(0)?,
+                    goal_id: r.get(1)?,
+                    goal_name: name.clone(),
+                    kind: r.get(2)?,
+                    amount_cents: r.get(3)?,
+                    date: r.get(4)?,
+                    note: r.get(5)?,
+                    created_at: r.get(6)?,
+                })
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_default();
+
+        goals.push(Goal {
+            id,
+            name,
+            target_cents,
+            current_cents,
+            deadline,
+            color,
+            purpose,
+            institution,
+            notes,
+            recent_movements,
+        });
+    }
 
     let mut rec_stmt = conn
         .prepare(
@@ -1635,6 +1678,9 @@ pub fn create_goal(
     current_cents: i64,
     deadline: Option<String>,
     color: Option<String>,
+    purpose: Option<String>,
+    institution: Option<String>,
+    notes: Option<String>,
 ) -> Result<Goal, String> {
     let trimmed = name.trim();
     if trimmed.is_empty() || target_cents <= 0 {
@@ -1642,35 +1688,103 @@ pub fn create_goal(
     }
     let id = Uuid::new_v4().to_string();
     let now = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+    let today = Local::now().format("%Y-%m-%d").to_string();
     let col = color.unwrap_or_else(|| "#10B981".to_string());
+    let purp = purpose
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "Objetivo".to_string());
+    let inst = institution.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let nts = notes.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let init_curr = current_cents.max(0);
+
     let conn = state.conn.lock().map_err(|_| "Lock error".to_string())?;
     conn.execute(
-        "INSERT INTO goals (id, name, target_cents, current_cents, deadline, color, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![&id, trimmed, target_cents, current_cents.max(0), &deadline, &col, &now],
+        "INSERT INTO goals (id, name, target_cents, current_cents, deadline, color, purpose, institution, notes, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![&id, trimmed, target_cents, init_curr, &deadline, &col, &purp, &inst, &nts, &now],
     )
     .map_err(|e| e.to_string())?;
+
+    let mut recent_movements = Vec::new();
+    if init_curr > 0 {
+        let mov_id = Uuid::new_v4().to_string();
+        let _ = conn.execute(
+            "INSERT INTO goal_movements (id, goal_id, kind, amount_cents, date, note, created_at)
+             VALUES (?1, ?2, 'deposit', ?3, ?4, ?5, ?6)",
+            params![&mov_id, &id, init_curr, &today, "Saldo inicial da caixinha", &now],
+        );
+        recent_movements.push(GoalMovement {
+            id: mov_id,
+            goal_id: id.clone(),
+            goal_name: trimmed.to_string(),
+            kind: "deposit".to_string(),
+            amount_cents: init_curr,
+            date: today,
+            note: Some("Saldo inicial da caixinha".to_string()),
+            created_at: now,
+        });
+    }
+
     Ok(Goal {
         id,
         name: trimmed.to_string(),
         target_cents,
-        current_cents: current_cents.max(0),
+        current_cents: init_curr,
         deadline,
         color: col,
+        purpose: purp,
+        institution: inst,
+        notes: nts,
+        recent_movements,
     })
 }
 
 #[tauri::command]
-pub fn contribute_goal(state: State<AppState>, id: String, delta_cents: i64) -> Result<i64, String> {
+pub fn contribute_goal(
+    state: State<AppState>,
+    id: String,
+    delta_cents: i64,
+    note: Option<String>,
+) -> Result<i64, String> {
+    if delta_cents == 0 {
+        return Err("Informe um valor diferente de zero.".to_string());
+    }
     let conn = state.conn.lock().map_err(|_| "Lock error".to_string())?;
+    let current: i64 = conn
+        .query_row("SELECT current_cents FROM goals WHERE id = ?1", params![&id], |r| r.get(0))
+        .map_err(|_| "Caixinha não encontrada.".to_string())?;
+
+    if delta_cents < 0 && (-delta_cents) > current {
+        return Err("Valor de retirada maior que o saldo guardado na caixinha.".to_string());
+    }
+
+    let next_val = (current + delta_cents).max(0);
     conn.execute(
-        "UPDATE goals SET current_cents = MAX(0, current_cents + ?1) WHERE id = ?2",
-        params![delta_cents, &id],
+        "UPDATE goals SET current_cents = ?1 WHERE id = ?2",
+        params![next_val, &id],
     )
     .map_err(|e| e.to_string())?;
-    let updated: i64 = conn
-        .query_row("SELECT current_cents FROM goals WHERE id = ?1", params![&id], |r| r.get(0))
-        .unwrap_or(0);
-    Ok(updated)
+
+    let now = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+    let today = Local::now().format("%Y-%m-%d").to_string();
+    let kind = if delta_cents > 0 { "deposit" } else { "withdraw" };
+    let clean_note = note.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let _ = conn.execute(
+        "INSERT INTO goal_movements (id, goal_id, kind, amount_cents, date, note, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![
+            Uuid::new_v4().to_string(),
+            &id,
+            kind,
+            delta_cents.abs(),
+            &today,
+            &clean_note,
+            &now
+        ],
+    );
+
+    Ok(next_val)
 }
 
 #[tauri::command]
@@ -1681,8 +1795,265 @@ pub fn delete_goal(state: State<AppState>, id: String) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+pub fn list_goal_movements(
+    state: State<AppState>,
+    goal_id: Option<String>,
+    limit: Option<i64>,
+) -> Result<Vec<GoalMovement>, String> {
+    let conn = state.conn.lock().map_err(|_| "Lock error".to_string())?;
+    let lim = limit.unwrap_or(25).clamp(1, 200);
+    let mut out = Vec::new();
+
+    if let Some(gid) = goal_id.filter(|s| !s.is_empty()) {
+        let mut stmt = conn
+            .prepare(
+                "SELECT m.id, m.goal_id, COALESCE(g.name, 'Caixinha'), m.kind, m.amount_cents, m.date, m.note, m.created_at
+                 FROM goal_movements m
+                 LEFT JOIN goals g ON g.id = m.goal_id
+                 WHERE m.goal_id = ?1
+                 ORDER BY m.date DESC, m.created_at DESC
+                 LIMIT ?2",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![gid, lim], |r| {
+                Ok(GoalMovement {
+                    id: r.get(0)?,
+                    goal_id: r.get(1)?,
+                    goal_name: r.get(2)?,
+                    kind: r.get(3)?,
+                    amount_cents: r.get(4)?,
+                    date: r.get(5)?,
+                    note: r.get(6)?,
+                    created_at: r.get(7)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        for r in rows {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+    } else {
+        let mut stmt = conn
+            .prepare(
+                "SELECT m.id, m.goal_id, COALESCE(g.name, 'Caixinha'), m.kind, m.amount_cents, m.date, m.note, m.created_at
+                 FROM goal_movements m
+                 LEFT JOIN goals g ON g.id = m.goal_id
+                 ORDER BY m.date DESC, m.created_at DESC
+                 LIMIT ?1",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![lim], |r| {
+                Ok(GoalMovement {
+                    id: r.get(0)?,
+                    goal_id: r.get(1)?,
+                    goal_name: r.get(2)?,
+                    kind: r.get(3)?,
+                    amount_cents: r.get(4)?,
+                    date: r.get(5)?,
+                    note: r.get(6)?,
+                    created_at: r.get(7)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        for r in rows {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+    }
+    Ok(out)
+}
+
 // =========================================================================
-// REPORTS (Real-time paid transactions)
+// SALARIES (Fixed Monthly Income Management)
+// =========================================================================
+
+#[tauri::command]
+pub fn list_salaries(state: State<AppState>) -> Result<Vec<Salary>, String> {
+    let conn = state.conn.lock().map_err(|_| "Lock error".to_string())?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT s.id, s.source_name, s.role_label, s.amount_cents, s.pay_day,
+                    s.account_id, COALESCE(a.name, 'Conta Principal'),
+                    s.is_active, s.started_at, s.ended_at, s.notes, s.created_at
+             FROM salaries s
+             LEFT JOIN accounts a ON a.id = s.account_id
+             ORDER BY s.is_active DESC, s.amount_cents DESC, s.created_at DESC",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(Salary {
+                id: r.get(0)?,
+                source_name: r.get(1)?,
+                role_label: r.get(2)?,
+                amount_cents: r.get(3)?,
+                pay_day: r.get(4)?,
+                account_id: r.get(5)?,
+                account_name: r.get(6)?,
+                is_active: r.get::<_, i64>(7)? != 0,
+                started_at: r.get(8)?,
+                ended_at: r.get(9)?,
+                notes: r.get(10)?,
+                created_at: r.get(11)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r.map_err(|e| e.to_string())?);
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn create_salary(
+    state: State<AppState>,
+    source_name: String,
+    role_label: Option<String>,
+    amount_cents: i64,
+    pay_day: i32,
+    account_id: Option<String>,
+    notes: Option<String>,
+) -> Result<Salary, String> {
+    let src = source_name.trim();
+    if src.is_empty() {
+        return Err("Informe de onde vem o salário (empresa ou fonte pagadora).".to_string());
+    }
+    if amount_cents <= 0 {
+        return Err("Informe um valor de salário maior que zero.".to_string());
+    }
+    let id = Uuid::new_v4().to_string();
+    let now = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+    let today = Local::now().format("%Y-%m-%d").to_string();
+    let clean_day = pay_day.clamp(1, 31);
+    let clean_role = role_label.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let clean_notes = notes.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let clean_acc = account_id.filter(|s| !s.trim().is_empty());
+
+    let conn = state.conn.lock().map_err(|_| "Lock error".to_string())?;
+    conn.execute(
+        "INSERT INTO salaries (id, source_name, role_label, amount_cents, pay_day, account_id, is_active, started_at, ended_at, notes, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, NULL, ?8, ?9)",
+        params![&id, src, &clean_role, amount_cents, clean_day, &clean_acc, &today, &clean_notes, &now],
+    )
+    .map_err(|e| e.to_string())?;
+
+    let account_name: String = clean_acc
+        .as_ref()
+        .and_then(|aid| {
+            conn.query_row("SELECT name FROM accounts WHERE id = ?1", params![aid], |r| r.get(0)).ok()
+        })
+        .unwrap_or_else(|| "Conta Principal".to_string());
+
+    Ok(Salary {
+        id,
+        source_name: src.to_string(),
+        role_label: clean_role,
+        amount_cents,
+        pay_day: clean_day,
+        account_id: clean_acc,
+        account_name,
+        is_active: true,
+        started_at: today,
+        ended_at: None,
+        notes: clean_notes,
+        created_at: now,
+    })
+}
+
+#[tauri::command]
+pub fn toggle_salary_active(
+    state: State<AppState>,
+    id: String,
+    is_active: bool,
+) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|_| "Lock error".to_string())?;
+    let ended_at = if is_active {
+        None
+    } else {
+        Some(Local::now().format("%Y-%m-%d").to_string())
+    };
+    conn.execute(
+        "UPDATE salaries SET is_active = ?1, ended_at = ?2 WHERE id = ?3",
+        params![if is_active { 1 } else { 0 }, &ended_at, &id],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn delete_salary(state: State<AppState>, id: String) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|_| "Lock error".to_string())?;
+    conn.execute("DELETE FROM salaries WHERE id = ?1", params![id])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn record_salary_for_month(
+    state: State<AppState>,
+    salary_id: String,
+    year: i32,
+    month: u32,
+) -> Result<String, String> {
+    let conn = state.conn.lock().map_err(|_| "Lock error".to_string())?;
+    let (source_name, role_label, amount_cents, pay_day, account_id): (
+        String,
+        Option<String>,
+        i64,
+        i32,
+        Option<String>,
+    ) = conn
+        .query_row(
+            "SELECT source_name, role_label, amount_cents, pay_day, account_id FROM salaries WHERE id = ?1",
+            params![&salary_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .map_err(|_| "Salário não encontrado.".to_string())?;
+
+    let safe_day = (pay_day as u32).min(days_in_month(year, month)).max(1);
+    let date_str = format!("{year:04}-{month:02}-{safe_day:02}");
+    let desc = match role_label {
+        Some(ref r) if !r.is_empty() => format!("Salário — {source_name} ({r})"),
+        _ => format!("Salário — {source_name}"),
+    };
+    let acc = account_id.or_else(|| {
+        conn.query_row("SELECT id FROM accounts ORDER BY created_at ASC LIMIT 1", [], |r| r.get(0)).ok()
+    });
+    let cat_id: Option<String> = conn
+        .query_row(
+            "SELECT id FROM categories WHERE id = 'cat-salario' OR (kind = 'income' AND LOWER(name) LIKE '%sal%') LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .ok();
+    let tx_id = Uuid::new_v4().to_string();
+    let now = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+
+    conn.execute(
+        "INSERT INTO transactions (id, tx_type, amount_cents, description, date, category_id, account_id, status, is_recurring, notes, payment_method, created_at)
+         VALUES (?1, 'income', ?2, ?3, ?4, ?5, ?6, 'paid', 1, ?7, 'transfer', ?8)",
+        params![
+            &tx_id,
+            amount_cents,
+            &desc,
+            &date_str,
+            &cat_id,
+            &acc,
+            format!("Salário fixo de {source_name}"),
+            &now
+        ],
+    )
+    .map_err(|e| format!("Erro lançando salário: {e}"))?;
+
+    Ok(tx_id)
+}
+
+// =========================================================================
+// REPORTS & REAL-TIME PREDICTIONS (Salary + Caixinhas + Historical Forecast)
 // =========================================================================
 
 #[tauri::command]
@@ -1750,6 +2121,27 @@ pub fn get_reports_summary(
     }
 
     let current_balance_cents = running;
+
+    // Caixinhas totals & movements this month
+    let total_caixinhas_cents: i64 = conn
+        .query_row("SELECT COALESCE(SUM(current_cents), 0) FROM goals", [], |r| r.get(0))
+        .unwrap_or(0);
+    let caixinhas_deposits_month_cents: i64 = conn
+        .query_row(
+            "SELECT COALESCE(SUM(amount_cents), 0) FROM goal_movements WHERE kind = 'deposit' AND substr(date, 1, 7) = ?1",
+            params![&month_prefix],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let caixinhas_withdrawals_month_cents: i64 = conn
+        .query_row(
+            "SELECT COALESCE(SUM(amount_cents), 0) FROM goal_movements WHERE kind = 'withdraw' AND substr(date, 1, 7) = ?1",
+            params![&month_prefix],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+
+    let total_wealth_cents = current_balance_cents + total_caixinhas_cents;
     let total_growth_cents = current_balance_cents - start_balance_cents;
     let total_growth_pct = if start_balance_cents.abs() > 0 {
         (total_growth_cents as f64 / start_balance_cents.abs() as f64) * 100.0
@@ -1759,9 +2151,40 @@ pub fn get_reports_summary(
         0.0
     };
 
+    // Active fixed salaries
+    let (active_salary_monthly_cents, active_salaries_count): (i64, i64) = conn
+        .query_row(
+            "SELECT COALESCE(SUM(amount_cents), 0), COUNT(*) FROM salaries WHERE is_active = 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap_or((0, 0));
+
+    // Current month realized & pending
     let month_inc: i64 = conn
         .query_row(
             "SELECT COALESCE(SUM(amount_cents), 0) FROM transactions WHERE tx_type = 'income' AND status = 'paid' AND substr(date, 1, 7) = ?1",
+            params![&month_prefix],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let month_pending_inc: i64 = conn
+        .query_row(
+            "SELECT COALESCE(SUM(amount_cents), 0) FROM transactions WHERE tx_type = 'income' AND status != 'paid' AND substr(date, 1, 7) = ?1",
+            params![&month_prefix],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let month_exp_paid: i64 = conn
+        .query_row(
+            "SELECT COALESCE(SUM(amount_cents), 0) FROM transactions WHERE tx_type = 'expense' AND status = 'paid' AND substr(date, 1, 7) = ?1",
+            params![&month_prefix],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let month_exp_pending: i64 = conn
+        .query_row(
+            "SELECT COALESCE(SUM(amount_cents), 0) FROM transactions WHERE tx_type = 'expense' AND status != 'paid' AND substr(date, 1, 7) = ?1",
             params![&month_prefix],
             |r| r.get(0),
         )
@@ -1792,6 +2215,352 @@ pub fn get_reports_summary(
     let savings_cents = (month_inc - needs_cents - wants_cents).max(0);
     let denom = month_inc.max(needs_cents + wants_cents).max(1) as f64;
 
+    // Historical averages & trend (paid + pending in current month for live reactivity!)
+    let active_months: Vec<&NetWorthPoint> = net_worth_history
+        .iter()
+        .filter(|p| p.income_cents > 0 || p.expense_cents > 0)
+        .collect();
+    let active_cnt = active_months.len().max(1) as i64;
+    let avg_monthly_income_cents =
+        active_months.iter().map(|p| p.income_cents).sum::<i64>() / active_cnt;
+    let avg_monthly_expense_cents =
+        active_months.iter().map(|p| p.expense_cents).sum::<i64>() / active_cnt;
+
+    // Compare recent 2 months total expenses vs prior months average
+    let recent_exp_avg = if net_worth_history.len() >= 2 {
+        let last_two = net_worth_history[net_worth_history.len() - 2].expense_cents
+            + (month_exp_paid + month_exp_pending);
+        last_two as f64 / 2.0
+    } else {
+        (month_exp_paid + month_exp_pending) as f64
+    };
+    let older_months: Vec<i64> = net_worth_history
+        .iter()
+        .take(net_worth_history.len().saturating_sub(2))
+        .map(|p| p.expense_cents)
+        .filter(|v| *v > 0)
+        .collect();
+    let older_exp_avg = if !older_months.is_empty() {
+        older_months.iter().sum::<i64>() as f64 / older_months.len() as f64
+    } else {
+        avg_monthly_expense_cents as f64
+    };
+    let expense_trend_pct = if older_exp_avg > 0.0 {
+        ((recent_exp_avg - older_exp_avg) / older_exp_avg) * 100.0
+    } else {
+        0.0
+    };
+
+    // Recurring monthly expense base
+    let recurring_base: i64 = conn
+        .query_row(
+            "SELECT COALESCE(SUM(amt), 0) FROM (
+                SELECT MAX(amount_cents) as amt FROM transactions
+                WHERE is_recurring = 1 AND tx_type = 'expense'
+                GROUP BY description
+             )",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+
+    // Weighted variable expense average over last 3 months (non-recurring, non-installment)
+    let mut var_weighted_sum = 0i64;
+    let mut var_weight_total = 0i64;
+    for (idx, back) in [0i32, -1, -2].iter().enumerate() {
+        let (vy, vm) = shift_year_month(year, month, *back);
+        let pref = format!("{vy:04}-{vm:02}");
+        let var_amt: i64 = conn
+            .query_row(
+                "SELECT COALESCE(SUM(amount_cents), 0) FROM transactions
+                 WHERE tx_type = 'expense' AND is_recurring = 0 AND installment_group_id IS NULL
+                   AND substr(date, 1, 7) = ?1",
+                params![&pref],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if var_amt > 0 {
+            let w = (3 - idx) as i64; // weights: 3 (current), 2 (last), 1 (2 months ago)
+            var_weighted_sum += var_amt * w;
+            var_weight_total += w;
+        }
+    }
+    let predicted_variable_base = if var_weight_total > 0 {
+        var_weighted_sum / var_weight_total
+    } else {
+        (avg_monthly_expense_cents - recurring_base).max(0)
+    };
+
+    // Extra non-salary income historical average (last 3 active months)
+    let mut extra_inc_sum = 0i64;
+    let mut extra_inc_months = 0i64;
+    for back in [0i32, -1, -2] {
+        let (iy, im) = shift_year_month(year, month, back);
+        let pref = format!("{iy:04}-{im:02}");
+        let tot_i: i64 = conn
+            .query_row(
+                "SELECT COALESCE(SUM(amount_cents), 0) FROM transactions
+                 WHERE tx_type = 'income' AND substr(date, 1, 7) = ?1",
+                params![&pref],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if tot_i > 0 {
+            let extra = if active_salary_monthly_cents > 0 {
+                (tot_i - active_salary_monthly_cents).max(0)
+            } else {
+                tot_i
+            };
+            extra_inc_sum += extra;
+            extra_inc_months += 1;
+        }
+    }
+    let avg_extra_income = if extra_inc_months > 0 {
+        extra_inc_sum / extra_inc_months
+    } else {
+        0
+    };
+
+    // Current month-end prediction (updates immediately on every new or completed transaction)
+    let month_known_inc = month_inc + month_pending_inc;
+    let predicted_month_end_income_cents = if active_salary_monthly_cents > 0 {
+        month_known_inc.max(active_salary_monthly_cents)
+    } else {
+        month_known_inc.max(avg_monthly_income_cents)
+    };
+    let month_known_exp = month_exp_paid + month_exp_pending;
+    let predicted_month_end_expense_cents = month_known_exp.max(
+        if month_known_exp > 0 && avg_monthly_expense_cents > 0 {
+            // Blend known month expenses with historical baseline if month still has room
+            let today = Local::now().date_naive();
+            if today.year() == year && today.month() == month {
+                let dim = days_in_month(year, month).max(1) as f64;
+                let elapsed = (today.day() as f64).max(1.0);
+                let remaining_frac = ((dim - elapsed) / dim).clamp(0.0, 0.85);
+                let expected_extra_var = (predicted_variable_base as f64 * remaining_frac * 0.6) as i64;
+                month_known_exp + expected_extra_var
+            } else {
+                month_known_exp
+            }
+        } else {
+            month_known_exp
+        },
+    );
+    let predicted_month_end_balance_cents =
+        current_balance_cents + (predicted_month_end_income_cents - month_inc)
+            - (predicted_month_end_expense_cents - month_exp_paid);
+
+    let salary_commitment_pct = if active_salary_monthly_cents > 0 {
+        ((month_known_exp as f64) / (active_salary_monthly_cents as f64)) * 100.0
+    } else {
+        0.0
+    };
+
+    // 4-Month Future Forecast (integrating Active Salaries + Scheduled Installments + Recurring + Variable History)
+    let mut forecast_months = Vec::with_capacity(4);
+    let mut proj_bal = predicted_month_end_balance_cents;
+    for step in 1..=4 {
+        let (fy, fm) = shift_year_month(year, month, step);
+        let pref = format!("{fy:04}-{fm:02}");
+
+        let scheduled_inc: i64 = conn
+            .query_row(
+                "SELECT COALESCE(SUM(amount_cents), 0) FROM transactions
+                 WHERE tx_type = 'income' AND substr(date, 1, 7) = ?1",
+                params![&pref],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+
+        let scheduled_installments_cents: i64 = conn
+            .query_row(
+                "SELECT COALESCE(SUM(amount_cents), 0) FROM transactions
+                 WHERE tx_type = 'expense' AND substr(date, 1, 7) = ?1",
+                params![&pref],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+
+        let salary_inc = active_salary_monthly_cents;
+        let extra_inc = avg_extra_income.max((scheduled_inc - salary_inc).max(0));
+        let pred_inc = (salary_inc + extra_inc).max(scheduled_inc);
+
+        let rec_exp = recurring_base;
+        let var_exp = predicted_variable_base;
+        let pred_exp = scheduled_installments_cents + rec_exp + var_exp;
+        let pred_net = pred_inc - pred_exp;
+        proj_bal += pred_net;
+
+        forecast_months.push(ForecastMonthPoint {
+            year: fy,
+            month: fm,
+            label: format!("{} {}", month_short_pt(fm), fy % 100),
+            predicted_income_cents: pred_inc,
+            salary_income_cents: salary_inc,
+            extra_income_cents: extra_inc,
+            predicted_expense_cents: pred_exp,
+            scheduled_installments_cents,
+            recurring_expense_cents: rec_exp,
+            variable_expense_cents: var_exp,
+            predicted_net_cents: pred_net,
+            projected_balance_cents: proj_bal,
+            projected_total_wealth_cents: proj_bal + total_caixinhas_cents,
+        });
+    }
+
+    // Category Price / Spending Forecasts (top categories with historical trend)
+    let mut cat_stmt = conn
+        .prepare("SELECT id, name, color FROM categories WHERE kind = 'expense' ORDER BY name ASC")
+        .map_err(|e| e.to_string())?;
+    let expense_cats: Vec<(String, String, String)> = cat_stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap_or_default();
+
+    let mut category_forecasts = Vec::new();
+    for (cid, cname, ccolor) in expense_cats {
+        let mut hist = Vec::with_capacity(6);
+        for offset in (0..6).rev() {
+            let (cy, cm) = shift_year_month(year, month, -(offset as i32));
+            let pref = format!("{cy:04}-{cm:02}");
+            let amt: i64 = conn
+                .query_row(
+                    "SELECT COALESCE(SUM(amount_cents), 0) FROM transactions
+                     WHERE tx_type = 'expense' AND category_id = ?1 AND substr(date, 1, 7) = ?2",
+                    params![&cid, &pref],
+                    |r| r.get(0),
+                )
+                .unwrap_or(0);
+            hist.push(amt);
+        }
+        let non_zero: Vec<i64> = hist.iter().copied().filter(|v| *v > 0).collect();
+        if non_zero.is_empty() {
+            continue;
+        }
+        let current_m = *hist.last().unwrap_or(&0);
+        let avg_all = non_zero.iter().sum::<i64>() / (non_zero.len() as i64);
+
+        // Weighted recent forecast (last 3 months weights 3, 2, 1)
+        let mut w_sum = 0i64;
+        let mut w_tot = 0i64;
+        for (i, val) in hist.iter().rev().take(3).enumerate() {
+            if *val > 0 {
+                let w = (3 - i) as i64;
+                w_sum += *val * w;
+                w_tot += w;
+            }
+        }
+        let predicted_next = if w_tot > 0 { w_sum / w_tot } else { avg_all };
+
+        let prior_vals: Vec<i64> = hist.iter().take(4).copied().filter(|v| *v > 0).collect();
+        let prior_avg = if !prior_vals.is_empty() {
+            prior_vals.iter().sum::<i64>() as f64 / prior_vals.len() as f64
+        } else {
+            avg_all as f64
+        };
+        let trend_pct = if prior_avg > 0.0 {
+            ((predicted_next as f64 - prior_avg) / prior_avg) * 100.0
+        } else {
+            0.0
+        };
+        let trend_direction = if trend_pct > 5.0 {
+            "up".to_string()
+        } else if trend_pct < -5.0 {
+            "down".to_string()
+        } else {
+            "stable".to_string()
+        };
+
+        category_forecasts.push(CategoryForecast {
+            category_id: cid,
+            name: cname,
+            color: ccolor,
+            avg_monthly_cents: avg_all,
+            current_month_cents: current_m,
+            predicted_next_month_cents: predicted_next,
+            trend_pct,
+            trend_direction,
+        });
+    }
+    category_forecasts.sort_by(|a, b| b.predicted_next_month_cents.cmp(&a.predicted_next_month_cents));
+    category_forecasts.truncate(8);
+
+    // Caixinhas / Goals Forecasts
+    let avg_forecast_net: i64 = if !forecast_months.is_empty() {
+        forecast_months.iter().map(|f| f.predicted_net_cents).sum::<i64>()
+            / (forecast_months.len() as i64)
+    } else {
+        0
+    };
+
+    let mut gf_stmt = conn
+        .prepare("SELECT id, name, COALESCE(purpose, 'Objetivo'), institution, color, current_cents, target_cents FROM goals ORDER BY current_cents DESC")
+        .map_err(|e| e.to_string())?;
+    let raw_gf = gf_stmt
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, Option<String>>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, i64>(5)?,
+                r.get::<_, i64>(6)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap_or_default();
+
+    let (m3_y, m3_m) = shift_year_month(year, month, -2);
+    let m3_start = format!("{m3_y:04}-{m3_m:02}-01");
+    let mut goal_forecasts = Vec::with_capacity(raw_gf.len());
+    for (gid, gname, gpurp, ginst, gcol, gcurr, gtgt) in raw_gf {
+        let remaining = (gtgt - gcurr).max(0);
+        let pct = if gtgt > 0 {
+            ((gcurr as f64 / gtgt as f64) * 100.0).min(100.0)
+        } else {
+            0.0
+        };
+        let dep_3m: i64 = conn
+            .query_row(
+                "SELECT COALESCE(SUM(amount_cents), 0) FROM goal_movements WHERE goal_id = ?1 AND kind = 'deposit' AND date >= ?2",
+                params![&gid, &m3_start],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let mut avg_dep = dep_3m / 3;
+        if avg_dep == 0 && avg_forecast_net > 0 {
+            avg_dep = (avg_forecast_net as f64 * 0.25) as i64;
+        }
+        let (est_months, est_label) = if remaining == 0 {
+            (Some(0), Some("Meta atingida!".to_string()))
+        } else if avg_dep > 0 {
+            let m_needed = ((remaining + avg_dep - 1) / avg_dep).min(120) as i32;
+            let (ey, em) = shift_year_month(year, month, m_needed);
+            (Some(m_needed), Some(format!("{} {}", month_short_pt(em), ey)))
+        } else {
+            (None, None)
+        };
+
+        goal_forecasts.push(GoalForecast {
+            goal_id: gid,
+            name: gname,
+            purpose: gpurp,
+            institution: ginst,
+            color: gcol,
+            current_cents: gcurr,
+            target_cents: gtgt,
+            remaining_cents: remaining,
+            progress_pct: pct,
+            avg_monthly_deposit_cents: avg_dep,
+            estimated_months_to_goal: est_months,
+            estimated_completion_label: est_label,
+        });
+    }
+
+    // Income sources for the selected month
     let mut src_stmt = conn
         .prepare(
             "SELECT COALESCE(c.name, 'Outros'), COALESCE(c.color, '#10B981'), COALESCE(SUM(t.amount_cents), 0)
@@ -1826,9 +2595,25 @@ pub fn get_reports_summary(
         current_month_label: format!("{} {}", month_short_pt(month), year),
         start_balance_cents,
         current_balance_cents,
+        total_caixinhas_cents,
+        caixinhas_deposits_month_cents,
+        caixinhas_withdrawals_month_cents,
+        total_wealth_cents,
         total_growth_cents,
         total_growth_pct,
+        active_salary_monthly_cents,
+        active_salaries_count,
+        salary_commitment_pct,
+        predicted_month_end_income_cents,
+        predicted_month_end_expense_cents,
+        predicted_month_end_balance_cents,
+        avg_monthly_income_cents,
+        avg_monthly_expense_cents,
+        expense_trend_pct,
         net_worth_history,
+        forecast_months,
+        category_forecasts,
+        goal_forecasts,
         needs_cents,
         wants_cents,
         savings_cents,

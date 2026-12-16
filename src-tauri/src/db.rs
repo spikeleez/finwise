@@ -68,7 +68,7 @@ fn default_registry() -> ProfileRegistry {
     let now = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
     ProfileRegistry {
         active_profile_id: id.clone(),
-        theme: "dark".to_string(),
+        theme: "blackout".to_string(),
         onboarding_completed: false,
         profiles: vec![ProfileRecord {
             id,
@@ -281,7 +281,38 @@ pub fn open_and_init_profile_db(
             current_cents INTEGER NOT NULL DEFAULT 0,
             deadline TEXT,
             color TEXT NOT NULL DEFAULT '#10B981',
+            purpose TEXT NOT NULL DEFAULT 'Objetivo',
+            institution TEXT,
+            notes TEXT,
             created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS goal_movements (
+            id TEXT PRIMARY KEY,
+            goal_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL,
+            date TEXT NOT NULL,
+            note TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (goal_id) REFERENCES goals(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_goal_mov_goal ON goal_movements(goal_id);
+        CREATE INDEX IF NOT EXISTS idx_goal_mov_date ON goal_movements(date);
+
+        CREATE TABLE IF NOT EXISTS salaries (
+            id TEXT PRIMARY KEY,
+            source_name TEXT NOT NULL,
+            role_label TEXT,
+            amount_cents INTEGER NOT NULL,
+            pay_day INTEGER NOT NULL DEFAULT 5,
+            account_id TEXT,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            started_at TEXT NOT NULL,
+            ended_at TEXT,
+            notes TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE SET NULL
         );
 
         CREATE TABLE IF NOT EXISTS profile_settings (
@@ -295,6 +326,9 @@ pub fn open_and_init_profile_db(
     // Safe migrations for existing DBs
     let _ = conn.execute("ALTER TABLE transactions ADD COLUMN service_icon TEXT", []);
     let _ = conn.execute("ALTER TABLE transactions ADD COLUMN payment_method TEXT", []);
+    let _ = conn.execute("ALTER TABLE goals ADD COLUMN purpose TEXT NOT NULL DEFAULT 'Objetivo'", []);
+    let _ = conn.execute("ALTER TABLE goals ADD COLUMN institution TEXT", []);
+    let _ = conn.execute("ALTER TABLE goals ADD COLUMN notes TEXT", []);
 
     seed_default_structure(&conn, initial_balance_cents)?;
     Ok(conn)
@@ -358,7 +392,7 @@ pub fn seed_realistic_demo_data(conn: &Connection) -> Result<(), String> {
     let now_str = now_dt.format("%Y-%m-%d %H:%M:%S").to_string();
 
     conn.execute_batch(
-        "DELETE FROM transactions; DELETE FROM cards; DELETE FROM goals; DELETE FROM accounts;",
+        "DELETE FROM transactions; DELETE FROM cards; DELETE FROM goal_movements; DELETE FROM goals; DELETE FROM salaries; DELETE FROM accounts;",
     )
     .map_err(|e| format!("Erro limpando dados para exemplo: {e}"))?;
 
@@ -405,18 +439,52 @@ pub fn seed_realistic_demo_data(conn: &Connection) -> Result<(), String> {
         .map_err(|e| format!("Erro criando cartão demo: {e}"))?;
     }
 
+    // Seed fixed salary example
+    let salary_start = format!("{cur_y:04}-{cur_m:02}-01");
+    conn.execute(
+        "INSERT INTO salaries (id, source_name, role_label, amount_cents, pay_day, account_id, is_active, started_at, ended_at, notes, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, NULL, ?8, ?9)",
+        params![
+            "sal-principal",
+            "Tech Brasil Ltda",
+            "Salário CLT",
+            740_000,
+            5,
+            "acc-principal",
+            salary_start,
+            "Pagamento mensal fixo líquido",
+            now_str
+        ],
+    )
+    .map_err(|e| format!("Erro criando salário demo: {e}"))?;
+
     let goals = [
-        ("goal-reserva", "Reserva de Emergência (6 meses)", 2_500_000, 1_850_000, Some("2027-06-30"), "#10B981"),
-        ("goal-viagem", "Viagem Internacional 2027", 1_500_000, 620_000, Some("2027-11-15"), "#6366F1"),
-        ("goal-setup", "Upgrade Workstation", 800_000, 480_000, Some("2027-04-01"), "#8B5CF6"),
+        ("goal-reserva", "Reserva de Emergência (6 meses)", 2_500_000, 1_850_000, Some("2027-06-30"), "#10B981", "Reserva", Some("Caixinha Nubank 100% CDI"), Some("Segurança financeira para imprevistos")),
+        ("goal-viagem", "Viagem Internacional 2027", 1_500_000, 620_000, Some("2027-11-15"), "#6366F1", "Viagem", Some("CDB Liquidez Diária Inter"), Some("Passagens e hospedagem de férias")),
+        ("goal-setup", "Upgrade Workstation & Compras", 800_000, 480_000, Some("2027-04-01"), "#8B5CF6", "Compras", Some("Tesouro Selic"), Some("Monitor, cadeira e acessórios")),
     ];
-    for (id, name, target, curr, deadline, col) in goals {
+    for (id, name, target, curr, deadline, col, purpose, inst, note) in goals {
         conn.execute(
-            "INSERT INTO goals (id, name, target_cents, current_cents, deadline, color, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![id, name, target, curr, deadline, col, now_str],
+            "INSERT INTO goals (id, name, target_cents, current_cents, deadline, color, purpose, institution, notes, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![id, name, target, curr, deadline, col, purpose, inst, note, now_str],
         )
-        .map_err(|e| format!("Erro criando meta demo: {e}"))?;
+        .map_err(|e| format!("Erro criando caixinha demo: {e}"))?;
+    }
+
+    let mov_date = format!("{cur_y:04}-{cur_m:02}-10");
+    let demo_movs = [
+        ("goal-reserva", "deposit", 150_000, "Aporte mensal da reserva"),
+        ("goal-viagem", "deposit", 80_000, "Reserva para passagens"),
+        ("goal-setup", "deposit", 60_000, "Economia para upgrade"),
+    ];
+    for (gid, kind, amt, note) in demo_movs {
+        conn.execute(
+            "INSERT INTO goal_movements (id, goal_id, kind, amount_cents, date, note, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![Uuid::new_v4().to_string(), gid, kind, amt, mov_date, note, now_str],
+        )
+        .map_err(|e| format!("Erro criando movimento demo da caixinha: {e}"))?;
     }
 
     for offset in (0..6).rev() {
