@@ -505,9 +505,8 @@ export function BudgetsView({
             const isEditing = editingCat === cat.category_id;
 
             return (
-              <motion.div
+              <div
                 key={cat.category_id}
-                whileHover={{ y: -2 }}
                 className="fw-card flex flex-col gap-3 p-4"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -623,7 +622,7 @@ export function BudgetsView({
                     ? `Restam ${formatBRL(remaining)} no mês`
                     : `Excedido em ${formatBRL(Math.abs(remaining))}`}
                 </div>
-              </motion.div>
+              </div>
             );
           })}
         </div>

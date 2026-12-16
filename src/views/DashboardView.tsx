@@ -378,10 +378,9 @@ export function DashboardView({
         ].map((kpi, idx) => (
           <motion.div
             key={kpi.label}
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: idx * 0.04, duration: 0.22 }}
-            whileHover={{ y: -2 }}
+            transition={{ delay: idx * 0.04, duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             className="fw-card flex flex-col gap-2.5 p-5"
           >
             <div className="flex items-center justify-between gap-2">

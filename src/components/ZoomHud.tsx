@@ -28,9 +28,7 @@ export function ZoomHud({
           transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           className="no-print fixed right-5 bottom-5 z-40 flex items-center gap-1.5 rounded-full px-2.5 py-1.5 shadow-2xl select-none"
           style={{
-            backgroundColor: "var(--fw-bg-surface-glass)",
-            backdropFilter: "blur(14px)",
-            WebkitBackdropFilter: "blur(14px)",
+            backgroundColor: "var(--fw-bg-surface)",
             border: "1px solid var(--fw-border-default)",
             boxShadow: "var(--fw-shadow-modal)",
           }}
@@ -62,7 +60,7 @@ export function ZoomHud({
           <button
             type="button"
             onClick={onZoomIn}
-            disabled={zoomPercent >= 140}
+            disabled={zoomPercent >= 150}
             title="Aumentar zoom (Ctrl +)"
             className="flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:brightness-125 disabled:opacity-35 cursor-pointer"
             style={{

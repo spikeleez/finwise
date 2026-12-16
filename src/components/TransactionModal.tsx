@@ -1025,7 +1025,7 @@ export function TransactionModal({
                     )
                   )}
                 </div>
-                <div className="grid grid-cols-6 gap-2">
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
                   {PAYMENT_METHODS.map((pm) => {
                     const active = paymentMethod === pm.id;
                     return (

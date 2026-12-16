@@ -319,15 +319,13 @@ export function CardsView({
               const themeMatch =
                 CARD_THEMES.find((t) => t.hex === cv.card.color) ?? CARD_THEMES[0];
               return (
-                <motion.div
+                <div
                   key={cv.card.id}
-                  whileHover={{ y: -2 }}
-                  whileTap={{ scale: 0.99 }}
                   onClick={() => {
                     setSelectedId(cv.card.id);
                     setConfirmDeleteId(null);
                   }}
-                  className="flex flex-col gap-4 rounded-2xl p-5 text-white cursor-pointer"
+                  className="flex flex-col gap-4 rounded-2xl p-5 text-white transition-all hover:brightness-105 cursor-pointer"
                   style={{
                     background: themeMatch.grad,
                     border: isSelected
@@ -358,7 +356,7 @@ export function CardsView({
                       />
                     </div>
                   </div>
-                </motion.div>
+                </div>
               );
             })}
 

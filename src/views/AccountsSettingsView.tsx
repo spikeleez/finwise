@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "framer-motion";
 import {
   Plus,
   Minus,
@@ -309,9 +308,8 @@ export function AccountsSettingsView({
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {accounts.map((acc) => (
-              <motion.div
+              <div
                 key={acc.id}
-                whileHover={{ y: -2 }}
                 className="fw-card flex items-center justify-between gap-4 p-5"
               >
                 <div>
@@ -352,7 +350,7 @@ export function AccountsSettingsView({
                       </button>
                     ))}
                 </div>
-              </motion.div>
+              </div>
             ))}
           </div>
         </>
@@ -494,13 +492,11 @@ export function AccountsSettingsView({
                     {ACCENT_PALETTES.map((pal) => {
                       const active = appearance.palette === pal.id;
                       return (
-                        <motion.button
+                        <button
                           key={pal.id}
-                          whileHover={{ y: -2 }}
-                          whileTap={{ scale: 0.98 }}
                           type="button"
                           onClick={() => patchAppearance({ palette: pal.id })}
-                          className="flex flex-col gap-2 rounded-xl p-3 text-left transition-all cursor-pointer"
+                          className="flex flex-col gap-2 rounded-xl p-3 text-left transition-all hover:brightness-110 cursor-pointer"
                           style={{
                             backgroundColor: active
                               ? "var(--fw-accent-primary-soft)"
@@ -520,7 +516,7 @@ export function AccountsSettingsView({
                             <span className="truncate text-[12px] font-semibold">{pal.name}</span>
                             {active && <Check size={13} className="shrink-0" style={{ color: pal.primary }} />}
                           </div>
-                        </motion.button>
+                        </button>
                       );
                     })}
                   </div>
@@ -942,7 +938,7 @@ export function AccountsSettingsView({
                       <button
                         type="button"
                         onClick={onZoomIn}
-                        disabled={zoomPercent >= 140}
+                        disabled={zoomPercent >= 150}
                         className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:brightness-115 disabled:opacity-40 cursor-pointer"
                         style={{
                           backgroundColor: "var(--fw-bg-surface)",

@@ -108,13 +108,14 @@ export function SmoothScrollContainer({
       const alpha = 1 - Math.exp(-followRate * dt);
       currentY += (targetY - currentY) * alpha;
 
-      if (Math.abs(currentY) < 0.06 && Math.abs(impulse) < 0.1) {
+      if (Math.abs(currentY) < 0.4 && Math.abs(impulse) < 0.1) {
         currentY = 0;
         if (elastic.style.transform !== "") {
           elastic.style.transform = "";
         }
       } else {
-        elastic.style.transform = `translate3d(0, ${currentY.toFixed(2)}px, 0)`;
+        const px = Math.round(currentY);
+        elastic.style.transform = px === 0 ? "" : `translateY(${px}px)`;
       }
 
       rafId = requestAnimationFrame(raf);
@@ -181,7 +182,7 @@ export function SmoothScrollContainer({
         }}
       >
         <div ref={contentRef} className="pb-12">
-          <div ref={elasticRef} className="will-change-transform">
+          <div ref={elasticRef}>
             {children}
           </div>
         </div>

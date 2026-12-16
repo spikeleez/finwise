@@ -61,11 +61,16 @@ export default function App() {
   const [settingsSearch, setSettingsSearch] = useState("");
   const [welcomeSeed] = useState(() => Math.floor(Math.random() * 10000));
 
-  // Zoom state (persisted, Ctrl+ / Ctrl- / Ctrl0)
+  // Zoom state (persisted, clean Chromium stops to keep text razor-sharp)
+  const ZOOM_STEPS = [75, 80, 90, 100, 110, 125, 140, 150] as const;
   const [zoomPercent, setZoomPercent] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem("finwise.zoom.v1"));
-      if (!Number.isNaN(saved) && saved >= 75 && saved <= 140) return saved;
+      if (!Number.isNaN(saved) && saved >= 75 && saved <= 150) {
+        return ZOOM_STEPS.reduce((best, s) =>
+          Math.abs(s - saved) < Math.abs(best - saved) ? s : best
+        );
+      }
     } catch {
       // ignore
     }
@@ -142,9 +147,12 @@ export default function App() {
     (async () => {
       try {
         await getCurrentWebview().setZoom(factor);
+        // Trigger canvas & scroll containers to re-rasterize crisply at the new DPR
+        requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
       } catch {
         // Fallback outside Tauri desktop runtime
         (document.documentElement.style as unknown as { zoom?: string }).zoom = `${zoomPercent}%`;
+        requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
       }
     })();
   }, [zoomPercent]);
@@ -156,12 +164,18 @@ export default function App() {
   }, []);
 
   const handleZoomIn = useCallback(() => {
-    setZoomPercent((prev) => Math.min(140, prev + 5));
+    setZoomPercent((prev) => {
+      const next = ZOOM_STEPS.find((s) => s > prev);
+      return next ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
+    });
     triggerZoomHud();
   }, [triggerZoomHud]);
 
   const handleZoomOut = useCallback(() => {
-    setZoomPercent((prev) => Math.max(75, prev - 5));
+    setZoomPercent((prev) => {
+      const lower = [...ZOOM_STEPS].reverse().find((s) => s < prev);
+      return lower ?? ZOOM_STEPS[0];
+    });
     triggerZoomHud();
   }, [triggerZoomHud]);
 
@@ -581,14 +595,12 @@ export default function App() {
                 key={`${activeTab}-${activeProfile?.id ?? "init"}`}
                 initial={{
                   opacity: 0,
-                  y: motionProfile.pageY,
-                  filter: motionProfile.pageBlur ? "blur(5px)" : "blur(0px)",
+                  y: Math.min(10, motionProfile.pageY),
                 }}
-                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                animate={{ opacity: 1, y: 0 }}
                 exit={{
                   opacity: 0,
-                  y: -Math.round(motionProfile.pageY * 0.5),
-                  filter: motionProfile.pageBlur ? "blur(3px)" : "blur(0px)",
+                  y: -4,
                 }}
                 transition={{ duration: motionProfile.pageDuration, ease: motionProfile.ease }}
               >

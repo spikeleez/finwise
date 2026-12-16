@@ -13,7 +13,7 @@
   --fw-bg-canvas: #111112;
   --fw-bg-sidebar: #161618;
   --fw-bg-surface: #1C1C1F;
-  --fw-bg-surface-glass: rgba(28, 28, 31, 0.76);
+  --fw-bg-surface-glass: rgba(28, 28, 32, 0.9);
   --fw-bg-elevated: #242428;
   --fw-bg-subtle: #2A2A2F;
 
@@ -56,7 +56,7 @@
   --fw-bg-canvas: #F5F5F7;
   --fw-bg-sidebar: #FFFFFF;
   --fw-bg-surface: #FFFFFF;
-  --fw-bg-surface-glass: rgba(255, 255, 255, 0.8);
+  --fw-bg-surface-glass: rgba(255, 255, 255, 0.94);
   --fw-bg-elevated: #EFEFF2;
   --fw-bg-subtle: #EAEAEE;
 
@@ -100,7 +100,7 @@
   --fw-bg-canvas: #000000;
   --fw-bg-sidebar: #070709;
   --fw-bg-surface: #0C0C0F;
-  --fw-bg-surface-glass: rgba(12, 12, 15, 0.78);
+  --fw-bg-surface-glass: rgba(12, 12, 16, 0.88);
   --fw-bg-elevated: #141419;
   --fw-bg-subtle: #17171E;
 
@@ -234,7 +234,7 @@ select.fw-input {
   transition: opacity 320ms ease;
 }
 
-/* Reusable semantic cards with Glassmorphism + Spotlight feel */
+/* Reusable semantic cards — crisp DirectWrite/ClearType text at every zoom level */
 .fw-card {
   position: relative;
   background-color: var(--fw-bg-surface);
@@ -242,16 +242,14 @@ select.fw-input {
   border-radius: 14px;
   box-shadow: var(--fw-shadow-card);
   transition:
-    background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Keep translucent surface tint WITHOUT backdrop-filter on text containers so zoomed fonts stay razor sharp */
 :root[data-glass="true"] .fw-card {
   background-color: var(--fw-bg-surface-glass);
-  backdrop-filter: blur(18px) saturate(145%);
-  -webkit-backdrop-filter: blur(18px) saturate(145%);
 }
 
 :root[data-spotlight="true"] .fw-card:hover {
@@ -295,16 +293,14 @@ select.fw-input {
   border-radius: 10px;
   font-weight: 600;
   box-shadow: var(--fw-accent-glow-shadow);
-  transition: filter 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: filter 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .fw-btn-primary:hover {
   filter: brightness(1.08);
-  transform: translateY(-1px);
 }
 .fw-btn-primary:active {
-  transform: scale(0.975) translateY(0);
+  filter: brightness(0.96);
 }
 
 .fw-btn-secondary {
@@ -313,16 +309,14 @@ select.fw-input {
   color: var(--fw-text-primary);
   border-radius: 10px;
   font-weight: 500;
-  transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 180ms ease,
-    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease;
 }
 .fw-btn-secondary:hover {
   border-color: var(--fw-border-strong);
-  transform: translateY(-0.5px);
 }
 .fw-btn-secondary:active {
-  transform: scale(0.98);
+  filter: brightness(0.95);
 }
 
 /* Smooth Apple-like Scroll Container & Density System */

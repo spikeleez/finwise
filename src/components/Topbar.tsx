@@ -294,8 +294,7 @@ export function Topbar({
 
       {/* Right: Anchored Profile Pill & Dropdown Menu */}
       <div ref={profileWrapRef} className="relative shrink-0">
-        <motion.button
-          whileTap={{ scale: 0.97 }}
+        <button
           type="button"
           onClick={() => {
             setProfileMenuOpen((v) => !v);
@@ -303,7 +302,7 @@ export function Topbar({
             setUnlockError(null);
           }}
           title="Alternar perfil, editar ou criar nova conta"
-          className="flex items-center gap-2.5 rounded-full py-1 pr-3 pl-1.5 transition-all cursor-pointer"
+          className="flex items-center gap-2.5 rounded-full py-1 pr-3 pl-1.5 transition-all hover:brightness-110 cursor-pointer"
           style={{
             backgroundColor: "var(--fw-bg-surface)",
             border: profileMenuOpen
@@ -333,7 +332,7 @@ export function Topbar({
               }}
             />
           </div>
-        </motion.button>
+        </button>
 
         {/* Anchored Glass Popover Dropdown */}
         <AnimatePresence>
@@ -453,16 +452,20 @@ export function Topbar({
                             )}
                           </button>
 
-                          {/* Inline Password Unlock right inside the Dropdown */}
-                          <AnimatePresence>
+                          {/* Inline Password Unlock right inside the Dropdown (Zero-Glitch Tween) */}
+                          <AnimatePresence initial={false}>
                             {isUnlocking && (
-                              <motion.form
+                              <motion.div
                                 initial={{ opacity: 0, height: 0 }}
                                 animate={{ opacity: 1, height: "auto" }}
                                 exit={{ opacity: 0, height: 0 }}
-                                onSubmit={(e) => handleUnlockSubmit(e, prof.id)}
-                                className="flex flex-col gap-1.5 overflow-hidden px-2 pb-1.5"
+                                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                                className="overflow-hidden"
                               >
+                                <form
+                                  onSubmit={(e) => handleUnlockSubmit(e, prof.id)}
+                                  className="flex flex-col gap-1.5 px-2 pb-1.5"
+                                >
                                 <div className="flex items-center gap-1.5">
                                   <div
                                     className="flex flex-1 items-center gap-1.5 rounded-lg px-2.5 py-1.5"
@@ -497,7 +500,8 @@ export function Topbar({
                                     {unlockError}
                                   </div>
                                 )}
-                              </motion.form>
+                                </form>
+                              </motion.div>
                             )}
                           </AnimatePresence>
                         </div>

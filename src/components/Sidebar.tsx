@@ -123,16 +123,14 @@ export function Sidebar({
         </div>
 
         {/* Primary CTA */}
-        <motion.button
-          whileHover={{ scale: 1.015 }}
-          whileTap={{ scale: 0.98 }}
+        <button
           type="button"
           onClick={onOpenNewTx}
           className="fw-btn-primary flex w-full items-center justify-center gap-2 px-3 py-2.5 text-[13px] cursor-pointer"
         >
           <Plus size={16} strokeWidth={2.4} />
           <span>Novo Lançamento</span>
-        </motion.button>
+        </button>
 
         {/* Principal Nav */}
         <div className="flex flex-col gap-1">

@@ -847,9 +847,8 @@ export function SalaryCaixinhasView({
               const mode = activeAction?.mode ?? "deposit";
 
               return (
-                <motion.div
+                <div
                   key={g.id}
-                  whileHover={{ y: -2 }}
                   className="fw-card flex flex-col gap-3.5 p-5"
                 >
                   {/* Card Header */}
@@ -1029,38 +1028,42 @@ export function SalaryCaixinhasView({
                     </button>
                   </div>
 
-                  {/* Inline Deposit / Withdraw Panel */}
-                  <AnimatePresence>
+                  {/* Inline Deposit / Withdraw Panel (Zero-Glitch Tween Wrapper) */}
+                  <AnimatePresence initial={false}>
                     {isActing && (
-                      <motion.form
+                      <motion.div
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: "auto" }}
                         exit={{ opacity: 0, height: 0 }}
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          const cents = parseBRLToCents(moveAmountStr);
-                          if (cents <= 0) return;
-                          setMoveSaving(true);
-                          try {
-                            const delta = mode === "deposit" ? cents : -cents;
-                            await onContributeGoal(g.id, delta, moveNote.trim() || null);
-                            setActiveAction(null);
-                            setMoveAmountStr("");
-                            setMoveNote("");
-                          } finally {
-                            setMoveSaving(false);
-                          }
-                        }}
-                        className="flex flex-col gap-2.5 overflow-hidden rounded-xl p-3.5"
-                        style={{
-                          backgroundColor: "var(--fw-bg-elevated)",
-                          border: `1px solid ${
-                            mode === "deposit"
-                              ? "var(--fw-status-income)"
-                              : "var(--fw-status-warning)"
-                          }`,
-                        }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        className="overflow-hidden"
                       >
+                        <form
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            const cents = parseBRLToCents(moveAmountStr);
+                            if (cents <= 0) return;
+                            setMoveSaving(true);
+                            try {
+                              const delta = mode === "deposit" ? cents : -cents;
+                              await onContributeGoal(g.id, delta, moveNote.trim() || null);
+                              setActiveAction(null);
+                              setMoveAmountStr("");
+                              setMoveNote("");
+                            } finally {
+                              setMoveSaving(false);
+                            }
+                          }}
+                          className="flex flex-col gap-2.5 rounded-xl p-3.5"
+                          style={{
+                            backgroundColor: "var(--fw-bg-elevated)",
+                            border: `1px solid ${
+                              mode === "deposit"
+                                ? "var(--fw-status-income)"
+                                : "var(--fw-status-warning)"
+                            }`,
+                          }}
+                        >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-[11px] font-bold">
                             {mode === "deposit"
@@ -1147,7 +1150,8 @@ export function SalaryCaixinhasView({
                               : "Confirmar Retirada"}
                           </button>
                         </div>
-                      </motion.form>
+                        </form>
+                      </motion.div>
                     )}
                   </AnimatePresence>
 
@@ -1207,7 +1211,7 @@ export function SalaryCaixinhasView({
                       })}
                     </div>
                   )}
-                </motion.div>
+                </div>
               );
             })}
           </div>
